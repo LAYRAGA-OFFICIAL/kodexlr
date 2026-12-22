@@ -91,7 +91,10 @@ pub async fn ask_agent(
     messages: Vec<ChatMessage>,
 ) -> Result<String, String> {
     let endpoint = format!("{}/chat/completions", normalize_base_url(&base_url));
-    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(90)).build().map_err(|e| e.to_string())?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(90))
+        .build()
+        .map_err(|e| e.to_string())?;
     let mut req = client.post(&endpoint).json(&serde_json::json!({
         "model": model,
         "messages": messages,
@@ -137,7 +140,10 @@ pub fn delete_agent_manifest(root: String, id: String) -> Result<(), String> {
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
         .collect();
-    let p = Path::new(&root).join(".kodexlr").join("agents").join(format!("{}.json", safe_id));
+    let p = Path::new(&root)
+        .join(".kodexlr")
+        .join("agents")
+        .join(format!("{}.json", safe_id));
     if p.is_file() {
         fs::remove_file(p).map_err(|e| e.to_string())?;
     }
@@ -147,7 +153,10 @@ pub fn delete_agent_manifest(root: String, id: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn fetch_agent_models(base_url: String, api_key: String) -> Result<Vec<String>, String> {
     let endpoint = format!("{}/models", normalize_base_url(&base_url));
-    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(8)).build().map_err(|e| e.to_string())?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+        .map_err(|e| e.to_string())?;
     let mut req = client.get(&endpoint);
     if !api_key.trim().is_empty() {
         req = req.bearer_auth(api_key.trim());
@@ -250,7 +259,11 @@ pub async fn test_agent_connection(
         Ok(resp) if resp.status().is_success() => {
             if let Ok(body) = resp.json::<serde_json::Value>().await {
                 if chosen_model.is_empty() {
-                    if let Some(first) = body["data"].as_array().and_then(|a| a.first()).and_then(|x| x["id"].as_str()) {
+                    if let Some(first) = body["data"]
+                        .as_array()
+                        .and_then(|a| a.first())
+                        .and_then(|x| x["id"].as_str())
+                    {
                         chosen_model = first.to_string();
                     }
                 }
@@ -264,7 +277,11 @@ pub async fn test_agent_connection(
                 latency_ms: start.elapsed().as_millis(),
                 model_used: chosen_model,
                 reply: String::new(),
-                message: format!("HTTP {} saat cek API Key/models: {}", status, text.chars().take(180).collect::<String>()),
+                message: format!(
+                    "HTTP {} saat cek API Key/models: {}",
+                    status,
+                    text.chars().take(180).collect::<String>()
+                ),
             });
         }
         Err(e) => {
@@ -304,7 +321,9 @@ pub async fn test_agent_connection(
             let status = resp.status();
             let body: serde_json::Value = resp.json().await.unwrap_or_default();
             if !status.is_success() {
-                let msg = body["error"]["message"].as_str().unwrap_or("Model menolak request.");
+                let msg = body["error"]["message"]
+                    .as_str()
+                    .unwrap_or("Model menolak request.");
                 return Ok(ConnectionTestResult {
                     ok: false,
                     latency_ms: start.elapsed().as_millis(),
@@ -313,13 +332,21 @@ pub async fn test_agent_connection(
                     message: format!("HTTP {}: {}", status, msg),
                 });
             }
-            let reply = body["choices"][0]["message"]["content"].as_str().unwrap_or("OK").trim().to_string();
+            let reply = body["choices"][0]["message"]["content"]
+                .as_str()
+                .unwrap_or("OK")
+                .trim()
+                .to_string();
             Ok(ConnectionTestResult {
                 ok: true,
                 latency_ms: start.elapsed().as_millis(),
                 model_used: chosen_model,
                 reply: reply.clone(),
-                message: format!("Terhubung! Model merespons dalam {} ms: "{}"", start.elapsed().as_millis(), reply),
+                message: format!(
+                    "Terhubung! Model merespons dalam {} ms: \"{}\"",
+                    start.elapsed().as_millis(),
+                    reply
+                ),
             })
         }
         Err(e) => Ok(ConnectionTestResult {
