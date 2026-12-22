@@ -1,4 +1,4 @@
-name: Build KODEXLR Windows
+name: Build KODEXLR Windows Installer
 
 on:
   push:
@@ -23,6 +23,11 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
       - name: Install frontend dependencies
         run: npm install
 
@@ -32,12 +37,19 @@ jobs:
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
 
-      - name: Build KODEXLR (.exe)
-        run: cargo tauri build --no-bundle
+      - name: Build KODEXLR NSIS Installer
+        run: cargo tauri build --bundles nsis
 
-      - name: Upload KODEXLR binary
+      - name: Upload KODEXLR Installer
         uses: actions/upload-artifact@v4
         with:
-          name: KODEXLR-windows-x64
+          name: KODEXLR-windows-x64-installer
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+      - name: Upload KODEXLR Portable (.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: KODEXLR-windows-x64-portable
           path: src-tauri/target/release/kodexlr.exe
           if-no-files-found: error
