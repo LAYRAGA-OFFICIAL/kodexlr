@@ -524,19 +524,56 @@ function addMsg(cls, text) {
   const box = $("chatBox");
   const div = document.createElement("div");
   div.className = `msg ${cls}`;
-  div.textContent = text;
-  if (cls === "agent") {
-    const m = text.match(/```[\w-]*\n([\s\S]*?)```/);
+
+  if (cls !== "agent") {
+    div.textContent = text;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+    return;
+  }
+
+  const parts = text.split(/(```[\w-]*\n[\s\S]*?```)/g);
+  for (const part of parts) {
+    const m = part.match(/^```([\w-]*)\n([\s\S]*?)```$/);
     if (m) {
-      const btn = document.createElement("button");
-      btn.className = "sm primary";
-      btn.style.marginTop = "6px";
-      btn.textContent = "Review Diff & Terapkan";
-      btn.onclick = () => {
-        if (!state.activePath) return setMsg("Buka file dulu sebelum menerapkan kode.");
-        openDiffReview(state.activePath, m[1]);
+      const lang = m[1] || "code";
+      const code = m[2];
+      const card = document.createElement("div");
+      card.className = "code-card";
+      const hdr = document.createElement("div");
+      hdr.className = "code-card-hdr";
+      const label = document.createElement("span");
+      label.textContent = lang;
+      const btns = document.createElement("span");
+      btns.className = "hdr-actions";
+
+      const copyBtn = document.createElement("button");
+      copyBtn.className = "sm";
+      copyBtn.textContent = "Copy";
+      copyBtn.onclick = () => {
+        navigator.clipboard?.writeText(code);
+        setMsg("Kode disalin ke clipboard.");
       };
-      div.append(document.createElement("br"), btn);
+
+      const applyBtn = document.createElement("button");
+      applyBtn.className = "sm primary";
+      applyBtn.textContent = "Diff & Terapkan";
+      applyBtn.onclick = () => {
+        if (!state.activePath) return setMsg("Buka file dulu sebelum menerapkan kode.");
+        openDiffReview(state.activePath, code);
+      };
+
+      btns.append(copyBtn, applyBtn);
+      hdr.append(label, btns);
+      const pre = document.createElement("pre");
+      pre.textContent = code;
+      card.append(hdr, pre);
+      div.appendChild(card);
+    } else if (part.trim()) {
+      const p = document.createElement("div");
+      p.className = "msg-text";
+      p.textContent = part.trim();
+      div.appendChild(p);
     }
   }
   box.appendChild(div);
@@ -663,6 +700,18 @@ const ACTION_MAP = {
   },
   openFolder: openFolderPicker,
   saveFile: saveActiveFile,
+  closeTab: () => state.activePath && closeTab(state.activePath),
+  formatJson: async () => {
+    if (!state.activePath) return setMsg("Tidak ada file aktif.");
+    try {
+      const formatted = JSON.stringify(JSON.parse(editor.getValue()), null, 2) + "\n";
+      await editor.setDocument(state.activePath, formatted);
+      setMsg("JSON diformat rapi.");
+    } catch {
+      setMsg("File aktif bukan JSON valid.");
+    }
+  },
+  restartTerm: startPty,
   quickOpen: openQuickOpen,
   palette: () => openModal("Command Palette...", COMMANDS),
   toggleSidebar: () => $("workspace").classList.toggle("no-side"),
@@ -828,6 +877,9 @@ document.addEventListener("keydown", (e) => {
   } else if (mod && e.key.toLowerCase() === "p") {
     e.preventDefault();
     openQuickOpen();
+  } else if (mod && e.key.toLowerCase() === "w") {
+    e.preventDefault();
+    ACTION_MAP.closeTab();
   } else if (mod && e.key.toLowerCase() === "j") {
     e.preventDefault();
     toggleTerminal();
@@ -858,5 +910,46 @@ async function init() {
   await refreshGit();
   setMsg("Siap");
 }
+
+$("btnToggleAgentCfg").onclick = () => $("agentConfigBox").classList.toggle("hidden");
+$("btnClearChat").onclick = () => {
+  state.chat = [];
+  $("chatBox").innerHTML = "";
+  setMsg("Riwayat chat agen dibersihkan.");
+};
+$("btnAutoLocal").onclick = async () => {
+  const locals = [
+    { name: "Ollama Lokal", url: "http://localhost:11434/v1" },
+    { name: "LM Studio Lokal", url: "http://localhost:1234/v1" },
+  ];
+  for (const loc of locals) {
+    try {
+      const models = await invoke("fetch_agent_models", { baseUrl: loc.url, apiKey: "" });
+      if (models.length) {
+        $("agentBaseUrl").value = loc.url;
+        $("agentApiKey").value = "";
+        const sel = $("agentModelSelect");
+        sel.innerHTML = "";
+        for (const m of models) {
+          const opt = document.createElement("option");
+          opt.value = m;
+          opt.textContent = m;
+          sel.appendChild(opt);
+        }
+        sel.classList.remove("hidden");
+        $("agentModel").value = models[0];
+        setMsg(`${loc.name} terdeteksi (${models.length} model).`);
+        return;
+      }
+    } catch {}
+  }
+  setMsg("Tidak menemukan Ollama/LM Studio aktif di perangkat ini.");
+};
+document.querySelectorAll(".chip[data-prompt]").forEach((chip) => {
+  chip.onclick = () => {
+    $("agentPrompt").value = chip.dataset.prompt;
+    $("agentPrompt").focus();
+  };
+});
 
 init();

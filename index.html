@@ -17,7 +17,15 @@
             <button data-cmd="newDir">New Folder...</button>
             <button data-cmd="openFolder">Open Folder... <kbd>Ctrl+O</kbd></button>
             <button data-cmd="saveFile">Save <kbd>Ctrl+S</kbd></button>
+            <button data-cmd="closeTab">Close Tab <kbd>Ctrl+W</kbd></button>
             <button data-cmd="quickOpen">Quick Open <kbd>Ctrl+P</kbd></button>
+          </div>
+        </div>
+        <div class="menu-item">
+          <button class="menu-btn" data-menu="edit">Edit</button>
+          <div class="dropdown hidden" id="menu-edit">
+            <button data-cmd="formatJson">Format JSON Aktif</button>
+            <button data-cmd="openSearch">Find in Files <kbd>Ctrl+Shift+F</kbd></button>
           </div>
         </div>
         <div class="menu-item">
@@ -34,9 +42,15 @@
           <button class="menu-btn" data-menu="go">Go</button>
           <div class="dropdown hidden" id="menu-go">
             <button data-cmd="quickOpen">Go to File... <kbd>Ctrl+P</kbd></button>
-            <button data-cmd="openSearch">Global Search <kbd>Ctrl+Shift+F</kbd></button>
             <button data-cmd="openGit">Source Control</button>
             <button data-cmd="openExt">Extensions &amp; Marketplace</button>
+          </div>
+        </div>
+        <div class="menu-item">
+          <button class="menu-btn" data-menu="term">Terminal</button>
+          <div class="dropdown hidden" id="menu-term">
+            <button data-cmd="toggleTerm">Toggle Terminal <kbd>Ctrl+J</kbd></button>
+            <button data-cmd="restartTerm">Restart PowerShell</button>
           </div>
         </div>
         <div class="menu-item">
@@ -74,7 +88,7 @@
       <aside class="sidebar" id="sidebar">
         <div class="panel-hdr">
           <span id="sideTitle">EXPLORER</span>
-          <span id="sideActions">
+          <span id="sideActions" class="hdr-actions">
             <button class="sm" id="btnOpenFolder" title="Open Folder (Ctrl+O)">Open</button>
             <button class="sm" id="btnNewFile" title="File baru">+F</button>
             <button class="sm" id="btnNewDir" title="Folder baru">+D</button>
@@ -115,7 +129,7 @@
             <input id="mId" placeholder="ID (contoh: custom-deepseek)" />
             <input id="mName" placeholder="Nama agen" />
             <input id="mUrl" placeholder="Base URL (contoh: https://api.groq.com/openai/v1)" />
-            <input id="mModel" placeholder="Model (atau klik Ambil Model di kanan)" />
+            <input id="mModel" placeholder="Model" />
             <textarea id="mSys" placeholder="System prompt singkat..."></textarea>
             <button class="sm primary" id="btnSaveManifest">Simpan ke .kodexlr/agents/</button>
           </div>
@@ -205,10 +219,17 @@
 
       <aside class="agent-panel" id="agentPanel">
         <div class="panel-hdr">
-          <span>AI AGENT</span>
-          <span class="badge" id="agentsMdBadge"></span>
+          <span class="hdr-left">
+            <span>AI AGENT</span>
+            <span class="badge" id="agentsMdBadge"></span>
+          </span>
+          <span class="hdr-actions">
+            <button class="sm" id="btnToggleAgentCfg" title="Tampilkan/Sembunyikan konfigurasi">⚙</button>
+            <button class="sm" id="btnClearChat" title="Bersihkan chat">⌫</button>
+          </span>
         </div>
-        <div class="form-box">
+
+        <div class="form-box" id="agentConfigBox">
           <select id="agentSelect"></select>
           <select id="providerPreset">
             <option value="">— Preset Provider Cepat —</option>
@@ -224,15 +245,25 @@
           <input id="agentApiKey" type="password" placeholder="API Key (kosong untuk lokal)" />
           <div class="row">
             <button class="sm primary" id="btnFetchModels" style="flex:1;">Ambil Model Otomatis</button>
+            <button class="sm" id="btnAutoLocal" title="Cek Ollama/LM Studio lokal">Lokal</button>
           </div>
           <select id="agentModelSelect" class="hidden"></select>
           <input id="agentModel" placeholder="Nama model" />
         </div>
+
+        <div class="quick-chips">
+          <button class="chip" data-prompt="Jelaskan kode di file ini secara singkat dan jelas.">Jelaskan</button>
+          <button class="chip" data-prompt="Cari bug atau potensi error di kode ini dan perbaiki.">Fix Bug</button>
+          <button class="chip" data-prompt="Optimalkan performa & bersihkan kode ini agar lebih ringan.">Optimasi</button>
+          <button class="chip" data-prompt="Refactor kode ini agar lebih rapi dan mudah dirawat.">Refactor</button>
+        </div>
+
         <div class="chat-box" id="chatBox"></div>
+
         <div class="chat-input">
           <textarea id="agentPrompt" placeholder="Minta agen bantu coding (Ctrl+Enter kirim)..."></textarea>
           <div class="row">
-            <label class="inline"><input type="checkbox" id="includeActive" checked /> Sertakan file aktif</label>
+            <label class="inline"><input type="checkbox" id="includeActive" checked /> File aktif</label>
             <button class="sm primary" id="btnSendAgent">Kirim</button>
           </div>
         </div>
@@ -240,12 +271,12 @@
     </div>
 
     <footer class="statusbar">
-      <div class="row" style="gap:14px;">
+      <div class="status-group">
         <span id="stRoot">KODEXLR</span>
         <span id="stBranch"></span>
         <span id="stMsg">Siap</span>
       </div>
-      <div class="row" style="gap:14px;">
+      <div class="status-group">
         <span id="stLang">Plain Text</span>
         <span id="stPos">Baris 1, Kolom 1</span>
       </div>

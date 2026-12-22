@@ -46,16 +46,17 @@ pub fn register_windows_integration() -> Result<String, String> {
     }
 
     if !exe_dir.is_empty() {
+        let escaped_dir = exe_dir.replace('\'', "''");
         let ps = format!(
             "$p = [Environment]::GetEnvironmentVariable('Path','User'); if (-not $p) {{ $p = '' }}; if (($p -split ';') -notcontains '{d}') {{ [Environment]::SetEnvironmentVariable('Path', ($p.TrimEnd(';') + ';{d}').TrimStart(';'), 'User') }}",
-            d = exe_dir.replace('\'', "''")
+            d = escaped_dir
         );
         let _ = Command::new("powershell")
             .args(["-NoProfile", "-Command", &ps])
             .output();
     }
 
-    Ok("Menu klik kanan 'Open with KODEXLR' & perintah CLI 'kodexlr .' aktif! Buka ulang CMD/Explorer untuk mencoba.".into())
+    Ok("Menu klik kanan 'Open with KODEXLR' & CLI 'kodexlr .' aktif! Buka ulang CMD/Explorer.".into())
 }
 
 #[tauri::command]
