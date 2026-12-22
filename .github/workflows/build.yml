@@ -3,13 +3,15 @@ name: Build KODEXLR Windows
 on:
   push:
     branches: [ main, master ]
+    tags: [ "v*" ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-windows:
     runs-on: windows-latest
-    permissions:
-      contents: write
 
     steps:
       - name: Checkout repository
@@ -19,9 +21,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
 
       - name: Install frontend dependencies
         run: npm install
@@ -32,12 +40,28 @@ jobs:
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
 
-      - name: Build KODEXLR (.exe)
-        run: cargo tauri build --no-bundle
+      - name: Build KODEXLR (NSIS Installer + Portable EXE)
+        run: cargo tauri build --bundles nsis
 
-      - name: Upload KODEXLR binary
+      - name: Upload NSIS Installer Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KODEXLR-windows-x64
+          name: KODEXLR-windows-x64-installer
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+      - name: Upload Portable EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KODEXLR-windows-x64-portable
           path: src-tauri/target/release/kodexlr.exe
           if-no-files-found: error
+
+      - name: Publish to GitHub Releases (on version tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            src-tauri/target/release/kodexlr.exe
+          generate_release_notes: true

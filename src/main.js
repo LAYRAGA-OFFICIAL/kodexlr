@@ -113,12 +113,29 @@ window.addEventListener("resize", () => {
 });
 
 // Settings & Theme persistence
+function hexToRgba(hex, alpha) {
+  const clean = (hex || "#1e1e1e").replace("#", "");
+  const full = clean.length === 3 ? clean.split("").map((c) => c + c).join("") : clean;
+  const n = parseInt(full, 16);
+  const rv = (n >> 16) & 255;
+  const gv = (n >> 8) & 255;
+  const bv = n & 255;
+  return `rgba(${rv}, ${gv}, ${bv}, ${alpha})`;
+}
+
 function applyPrefs(prefs) {
   const r = document.documentElement.style;
+  const pct = Math.min(100, Math.max(35, Number(prefs.opacity ?? 100)));
+  const alpha = (pct / 100).toFixed(2);
   r.setProperty("--bg", prefs.bg);
   r.setProperty("--side", prefs.side);
   r.setProperty("--act", prefs.act);
   r.setProperty("--topbar", prefs.topbar);
+  r.setProperty("--bg-glass", hexToRgba(prefs.bg, alpha));
+  r.setProperty("--side-glass", hexToRgba(prefs.side, Math.min(1, pct / 100 + 0.05).toFixed(2)));
+  r.setProperty("--act-glass", hexToRgba(prefs.act, Math.min(1, pct / 100 + 0.06).toFixed(2)));
+  r.setProperty("--topbar-glass", hexToRgba(prefs.topbar, Math.min(1, pct / 100 + 0.08).toFixed(2)));
+  r.setProperty("--term-glass", hexToRgba("#141416", alpha));
   r.setProperty("--accent", prefs.accent);
   r.setProperty("--editor-font-size", `${prefs.fontSize}px`);
   $("workspace").classList.toggle("side-right", prefs.sidePos === "right");
@@ -127,6 +144,8 @@ function applyPrefs(prefs) {
   $("setSidePos").value = prefs.sidePos;
   $("setAccent").value = prefs.accent;
   $("setBg").value = prefs.bg;
+  $("setOpacity").value = String(pct);
+  $("setOpacityVal").textContent = `${pct}%`;
 }
 
 function loadPrefs() {
@@ -142,9 +161,10 @@ function loadPrefs() {
       accent: saved.accent || t.accent,
       fontSize: saved.fontSize || 13,
       sidePos: saved.sidePos || "left",
+      opacity: saved.opacity ?? 100,
     };
   } catch {
-    return { theme: "vscode", ...THEMES.vscode, fontSize: 13, sidePos: "left" };
+    return { theme: "vscode", ...THEMES.vscode, fontSize: 13, sidePos: "left", opacity: 100 };
   }
 }
 
@@ -853,6 +873,15 @@ $("setFontSize").onchange = (e) => savePrefs({ fontSize: Number(e.target.value) 
 $("setSidePos").onchange = (e) => savePrefs({ sidePos: e.target.value });
 $("setAccent").oninput = (e) => savePrefs({ accent: e.target.value });
 $("setBg").oninput = (e) => savePrefs({ bg: e.target.value });
+$("setOpacity").oninput = (e) => savePrefs({ opacity: Number(e.target.value) });
+$("btnGlassPreset").onclick = () => {
+  savePrefs({ opacity: 82 });
+  setMsg("Mode Kaca aktif (82% transparansi).");
+};
+$("btnOpacityReset").onclick = () => {
+  savePrefs({ opacity: 100 });
+  setMsg("Transparansi direset ke 100% solid.");
+};
 $("btnEnableWin").onclick = ACTION_MAP.enableWin;
 $("btnDisableWin").onclick = async () => {
   const msg = await invoke("unregister_windows_integration");
