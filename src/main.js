@@ -5,8 +5,34 @@ import { listen } from "@tauri-apps/api/event";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { KodexEditor, detectLangName } from "./editor.js";
+import { folderIconSvg, fileIconSvg, UI_ICONS } from "./icons.js";
 
 const $ = (id) => document.getElementById(id);
+
+const THEMES = {
+  vscode: { bg: "#1e1e1e", side: "#252526", act: "#1f1f1f", topbar: "#181818", accent: "#007acc" },
+  midnight: { bg: "#0f172a", side: "#111b2e", act: "#0b1220", topbar: "#0a101d", accent: "#38bdf8" },
+  tokyo: { bg: "#1a1b26", side: "#16161e", act: "#13141c", topbar: "#12131a", accent: "#7aa2f7" },
+  dracula: { bg: "#282a36", side: "#21222c", act: "#1d1e26", topbar: "#191a21", accent: "#bd93f9" },
+  oled: { bg: "#000000", side: "#0a0a0c", act: "#050506", topbar: "#040405", accent: "#00a4ef" },
+};
+
+const PROVIDERS = {
+  groq: { baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" },
+  openrouter: { baseUrl: "https://openrouter.ai/api/v1", model: "qwen/qwen-2.5-coder-32b-instruct:free" },
+  gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.0-flash" },
+  deepseek: { baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat" },
+  openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+  ollama: { baseUrl: "http://localhost:11434/v1", model: "qwen2.5-coder:7b" },
+  lmstudio: { baseUrl: "http://localhost:1234/v1", model: "local-model" },
+};
+
+const BUILTIN_EXTS = [
+  { name: "Material Icon Theme (KODEXLR Built-in)", desc: "Ikon file & folder SVG ringan bawaan", status: "Aktif" },
+  { name: "KODEXLR Multi-Provider Agent Host", desc: "Dukung OpenAI, Groq, OpenRouter, Gemini, Ollama & API kustom", status: "Aktif" },
+  { name: "Cline-Compatible Prompt & Diff Review", desc: "Review diff Accept/Reject sebelum menimpa file aktif", status: "Aktif" },
+  { name: "AGENTS.md Auto-Context Loader", desc: "Membaca aturan project otomatis dari root repo", status: "Aktif" },
+];
 
 const state = {
   root: "",
@@ -24,6 +50,15 @@ const state = {
 };
 
 const setMsg = (t) => ($("stMsg").textContent = t);
+
+// Render crisp SVG Activity Bar icons
+$("icoFiles").innerHTML = UI_ICONS.files;
+$("icoSearch").innerHTML = UI_ICONS.search;
+$("icoGit").innerHTML = UI_ICONS.git;
+$("icoExt").innerHTML = UI_ICONS.extensions;
+$("icoTerm").innerHTML = UI_ICONS.terminal;
+$("icoAgent").innerHTML = UI_ICONS.agent;
+$("icoSettings").innerHTML = UI_ICONS.settings;
 
 const editor = new KodexEditor($("editorHost"), {
   onChange: (text) => {
@@ -43,7 +78,7 @@ const editor = new KodexEditor($("editorHost"), {
 const term = new Terminal({
   fontFamily: '"Cascadia Code", Consolas, monospace',
   fontSize: 12,
-  theme: { background: "#181818", foreground: "#d4d4d4" },
+  theme: { background: "#141416", foreground: "#d4d4d4" },
   cursorBlink: true,
 });
 const fitAddon = new FitAddon();
@@ -58,6 +93,7 @@ async function startPty() {
 
 async function toggleTerminal() {
   const hidden = $("center").classList.toggle("no-term");
+  $("icoTerm").classList.toggle("active", !hidden);
   if (!hidden) {
     setTimeout(async () => {
       fitAddon.fit();
@@ -70,25 +106,98 @@ async function toggleTerminal() {
   }
 }
 
-term.onData((data) => {
-  invoke("pty_write", { data }).catch(() => {});
-});
+term.onData((data) => invoke("pty_write", { data }).catch(() => {}));
 window.addEventListener("resize", () => {
   fitAddon.fit();
   invoke("pty_resize", { rows: term.rows, cols: term.cols }).catch(() => {});
 });
+
+// Settings & Theme persistence
+function applyPrefs(prefs) {
+  const r = document.documentElement.style;
+  r.setProperty("--bg", prefs.bg);
+  r.setProperty("--side", prefs.side);
+  r.setProperty("--act", prefs.act);
+  r.setProperty("--topbar", prefs.topbar);
+  r.setProperty("--accent", prefs.accent);
+  r.setProperty("--editor-font-size", `${prefs.fontSize}px`);
+  $("workspace").classList.toggle("side-right", prefs.sidePos === "right");
+  $("setTheme").value = prefs.theme;
+  $("setFontSize").value = prefs.fontSize;
+  $("setSidePos").value = prefs.sidePos;
+  $("setAccent").value = prefs.accent;
+  $("setBg").value = prefs.bg;
+}
+
+function loadPrefs() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("kodexlr_prefs") || "{}");
+    const t = THEMES[saved.theme] || THEMES.vscode;
+    return {
+      theme: saved.theme || "vscode",
+      bg: saved.bg || t.bg,
+      side: t.side,
+      act: t.act,
+      topbar: t.topbar,
+      accent: saved.accent || t.accent,
+      fontSize: saved.fontSize || 13,
+      sidePos: saved.sidePos || "left",
+    };
+  } catch {
+    return { theme: "vscode", ...THEMES.vscode, fontSize: 13, sidePos: "left" };
+  }
+}
+
+function savePrefs(patch) {
+  const cur = loadPrefs();
+  const next = { ...cur, ...patch };
+  localStorage.setItem("kodexlr_prefs", JSON.stringify(next));
+  applyPrefs(next);
+}
+
+function pushRecentFolder(path) {
+  try {
+    const list = JSON.parse(localStorage.getItem("kodexlr_recent") || "[]").filter((p) => p !== path);
+    list.unshift(path);
+    localStorage.setItem("kodexlr_recent", JSON.stringify(list.slice(0, 8)));
+  } catch {}
+  renderRecentFolders();
+}
+
+function renderRecentFolders() {
+  const box = $("recentFolders");
+  box.innerHTML = "";
+  const list = JSON.parse(localStorage.getItem("kodexlr_recent") || "[]");
+  if (!list.length) {
+    box.innerHTML = `<div class="muted">Belum ada riwayat folder.</div>`;
+    return;
+  }
+  for (const p of list) {
+    const d = document.createElement("div");
+    d.className = "hit";
+    d.textContent = p;
+    d.onclick = () => switchRoot(p);
+    box.appendChild(d);
+  }
+}
+
+function updateWelcome() {
+  $("welcomeScreen").classList.toggle("hidden", state.openTabs.length > 0);
+}
 
 function renderTabs() {
   const el = $("tabs");
   el.innerHTML = "";
   for (const p of state.openTabs) {
     const info = state.files.get(p);
+    const name = p.split("/").pop();
     const tab = document.createElement("div");
     tab.className = "tab" + (p === state.activePath ? " active" : "");
-    tab.innerHTML = `<span>${p.split("/").pop()}${info?.dirty ? " *" : ""}</span><span class="close">&times;</span>`;
+    tab.innerHTML = `${fileIconSvg(name)}<span>${name}${info?.dirty ? " *" : ""}</span><span class="close">&times;</span>`;
     tab.onclick = (e) => (e.target.classList.contains("close") ? closeTab(p) : switchTab(p));
     el.appendChild(tab);
   }
+  updateWelcome();
 }
 
 async function switchTab(rel) {
@@ -164,7 +273,7 @@ async function loadTree(rel = "", depth = 0, host = $("paneFiles")) {
     const isOpen = state.expanded.has(it.path);
     const label = document.createElement("span");
     label.className = "tree-label";
-    label.textContent = isDir ? `${isOpen ? "▾" : "▸"} ${it.name}` : `  ${it.name}`;
+    label.innerHTML = `${isDir ? folderIconSvg(it.name, isOpen) : fileIconSvg(it.name)}<span>${it.name}</span>`;
     label.onclick = () => {
       if (isDir) {
         isOpen ? state.expanded.delete(it.path) : state.expanded.add(it.path);
@@ -189,7 +298,7 @@ async function loadTree(rel = "", depth = 0, host = $("paneFiles")) {
     };
     const btnDel = document.createElement("button");
     btnDel.className = "icon-mini";
-    btnDel.textContent = "🗑";
+    btnDel.textContent = "×";
     btnDel.title = "Hapus";
     btnDel.onclick = async (e) => {
       e.stopPropagation();
@@ -198,10 +307,43 @@ async function loadTree(rel = "", depth = 0, host = $("paneFiles")) {
       await loadTree();
     };
     actions.append(btnRen, btnDel);
-
     row.append(label, actions);
     host.appendChild(row);
     if (isDir && isOpen) await loadTree(it.path, depth + 1, host);
+  }
+}
+
+async function switchRoot(path) {
+  try {
+    const info = await invoke("inspect_folder", { path });
+    state.root = info.path;
+    state.rootName = info.name;
+    state.files.clear();
+    state.openTabs = [];
+    state.activePath = null;
+    state.expanded = new Set([""]);
+    state.ptyStarted = false;
+    $("topProjectName").textContent = info.name;
+    $("stRoot").textContent = `KODEXLR — ${info.name}`;
+    pushRecentFolder(info.path);
+    renderTabs();
+    await loadTree();
+    await loadAgents();
+    await refreshGit();
+    state.agentsMd = await invoke("load_agents_md", { root: state.root });
+    $("agentsMdBadge").textContent = state.agentsMd ? "AGENTS.md" : "";
+    setMsg(`Project dibuka: ${info.name}`);
+  } catch (err) {
+    setMsg(String(err));
+  }
+}
+
+async function openFolderPicker() {
+  try {
+    const selected = await invoke("open_folder_dialog");
+    if (selected?.path) await switchRoot(selected.path);
+  } catch (err) {
+    setMsg(String(err));
   }
 }
 
@@ -234,7 +376,7 @@ async function refreshGit() {
     return;
   }
   $("gitBranchLabel").textContent = `Branch: ${info.branch}`;
-  $("stBranch").textContent = `🌿 ${info.branch}`;
+  $("stBranch").textContent = `git:${info.branch}`;
   if (!info.files.length) {
     box.innerHTML = `<div class="hit">Working tree bersih.</div>`;
     return;
@@ -246,30 +388,60 @@ async function refreshGit() {
     p.className = "git-path";
     p.textContent = f.path;
     p.onclick = () => openFile(f.path);
-
     const code = document.createElement("span");
     code.className = "git-code";
     code.textContent = f.code || "M";
-
     const btnStage = document.createElement("button");
     btnStage.className = "sm";
     btnStage.textContent = "+";
-    btnStage.title = "Stage";
     btnStage.onclick = async () => {
       await invoke("git_stage", { root: state.root, path: f.path });
       refreshGit();
     };
-
     const btnDiff = document.createElement("button");
     btnDiff.className = "sm";
     btnDiff.textContent = "Diff";
     btnDiff.onclick = async () => {
       const diffText = await invoke("git_diff", { root: state.root, path: f.path });
+      if ($("center").classList.contains("no-term")) await toggleTerminal();
       term.write(`\r\n--- git diff ${f.path} ---\r\n${diffText.replace(/\n/g, "\r\n")}\r\n`);
     };
-
     row.append(code, p, btnDiff, btnStage);
     box.appendChild(row);
+  }
+}
+
+function renderBuiltinExts() {
+  const box = $("builtinExtList");
+  box.innerHTML = "";
+  for (const ext of BUILTIN_EXTS) {
+    const d = document.createElement("div");
+    d.className = "hit";
+    d.innerHTML = `<div class="row"><b>${ext.name}</b><span class="badge">${ext.status}</span></div>${ext.desc}`;
+    box.appendChild(d);
+  }
+}
+
+async function searchMarketplace() {
+  const q = $("extSearchInput").value.trim();
+  const box = $("openVsxResults");
+  box.innerHTML = `<div class="hit">Mencari di Open VSX...</div>`;
+  try {
+    const items = await invoke("search_openvsx", { query: q });
+    box.innerHTML = "";
+    if (!items.length) {
+      box.innerHTML = `<div class="hit">Tidak ditemukan.</div>`;
+      return;
+    }
+    for (const e of items) {
+      const d = document.createElement("div");
+      d.className = "hit";
+      d.innerHTML = `<b>${e.display_name}</b> <span class="muted">v${e.version}</span><br/>${e.description.slice(0, 90)}`;
+      d.onclick = () => window.open(e.url, "_blank");
+      box.appendChild(d);
+    }
+  } catch (err) {
+    box.innerHTML = `<div class="hit">${String(err)}</div>`;
   }
 }
 
@@ -277,14 +449,9 @@ async function loadAgents() {
   state.agents = await invoke("list_agents", { root: state.root });
   if (!state.agents.length) {
     state.agents = [
-      {
-        id: "ollama-qwen-coder",
-        name: "Qwen 2.5 Coder (Ollama Lokal)",
-        baseUrl: "http://localhost:11434/v1",
-        model: "qwen2.5-coder:7b",
-        requiresApiKey: false,
-        systemPrompt: "Kamu adalah agen coding yang ringkas, akurat, dan berbahasa Indonesia.",
-      },
+      { id: "groq-llama-3.3", name: "Llama 3.3 70B (Groq Cloud)", ...PROVIDERS.groq, requiresApiKey: true, systemPrompt: "Kamu adalah agen coding ringkas dan akurat berbahasa Indonesia." },
+      { id: "openrouter-coder", name: "OpenRouter (Multi Model)", ...PROVIDERS.openrouter, requiresApiKey: true, systemPrompt: "Kamu adalah agen coding ringkas dan akurat berbahasa Indonesia." },
+      { id: "ollama-qwen-coder", name: "Qwen 2.5 Coder (Ollama Lokal)", ...PROVIDERS.ollama, requiresApiKey: false, systemPrompt: "Kamu adalah agen coding ringkas dan akurat berbahasa Indonesia." },
     ];
   }
   const sel = $("agentSelect");
@@ -310,6 +477,34 @@ function applySelectedAgent() {
   if (!a) return;
   $("agentBaseUrl").value = a.baseUrl;
   $("agentModel").value = a.model;
+  $("agentApiKey").value = localStorage.getItem(`kodexlr_key_${a.id}`) || "";
+}
+
+async function fetchModels() {
+  const baseUrl = $("agentBaseUrl").value.trim();
+  const apiKey = $("agentApiKey").value.trim();
+  if (!baseUrl) return setMsg("Isi Base URL terlebih dahulu.");
+  setMsg("Mengambil daftar model...");
+  try {
+    const models = await invoke("fetch_agent_models", { baseUrl, apiKey });
+    if (!models.length) {
+      setMsg("Tidak ada model dikembalikan.");
+      return;
+    }
+    const sel = $("agentModelSelect");
+    sel.innerHTML = "";
+    for (const m of models) {
+      const opt = document.createElement("option");
+      opt.value = m;
+      opt.textContent = m;
+      sel.appendChild(opt);
+    }
+    sel.classList.remove("hidden");
+    $("agentModel").value = models[0];
+    setMsg(`${models.length} model ditemukan!`);
+  } catch (err) {
+    setMsg(String(err));
+  }
 }
 
 function openDiffReview(targetPath, newCode) {
@@ -351,11 +546,14 @@ function addMsg(cls, text) {
 async function sendAgent() {
   const prompt = $("agentPrompt").value.trim();
   if (!prompt) return;
+  const active = state.agents.find((x) => x.id === $("agentSelect").value);
+  if (active && $("agentApiKey").value.trim()) {
+    localStorage.setItem(`kodexlr_key_${active.id}`, $("agentApiKey").value.trim());
+  }
   $("agentPrompt").value = "";
   addMsg("user", prompt);
 
-  const selected = state.agents.find((x) => x.id === $("agentSelect").value);
-  let sys = selected?.systemPrompt || "Kamu adalah agen coding yang ringkas, akurat, dan berbahasa Indonesia.";
+  let sys = active?.systemPrompt || "Kamu adalah agen coding yang ringkas, akurat, dan berbahasa Indonesia.";
   if (state.agentsMd.trim()) {
     sys += `\n\nAturan project dari AGENTS.md:\n${state.agentsMd}`;
   }
@@ -383,17 +581,37 @@ async function sendAgent() {
 }
 
 function switchSide(side) {
-  const titles = { files: "EXPLORER", search: "SEARCH", git: "SOURCE CONTROL", agents: "AGENTS" };
+  const titles = {
+    files: "EXPLORER",
+    search: "SEARCH",
+    git: "SOURCE CONTROL",
+    ext: "EXTENSIONS & AGENTS",
+    settings: "SETTINGS",
+  };
+  $("workspace").classList.remove("no-side");
   $("sideTitle").textContent = titles[side];
   $("paneFiles").classList.toggle("hidden", side !== "files");
   $("paneSearch").classList.toggle("hidden", side !== "search");
   $("paneGit").classList.toggle("hidden", side !== "git");
-  $("paneAgents").classList.toggle("hidden", side !== "agents");
+  $("paneExt").classList.toggle("hidden", side !== "ext");
+  $("paneSettings").classList.toggle("hidden", side !== "settings");
   $("sideActions").classList.toggle("hidden", side !== "files");
   document.querySelectorAll(".act-btn[data-side]").forEach((b) => {
     b.classList.toggle("active", b.dataset.side === side);
   });
   if (side === "git") refreshGit();
+  if (side === "settings") refreshWinIntegration();
+}
+
+async function refreshWinIntegration() {
+  try {
+    const ok = await invoke("check_windows_integration");
+    $("winIntStatus").textContent = ok
+      ? "Aktif: Klik kanan 'Open with KODEXLR' & CLI siap."
+      : "Belum aktif: Klik tombol di bawah untuk mengaktifkan.";
+  } catch {
+    $("winIntStatus").textContent = "Status tidak tersedia.";
+  }
 }
 
 let modalItems = [];
@@ -412,7 +630,7 @@ function renderModal(q) {
   for (const it of modalItems.filter((x) => x.label.toLowerCase().includes(f)).slice(0, 60)) {
     const d = document.createElement("div");
     d.className = "modal-item";
-    d.textContent = it.label;
+    d.innerHTML = `${it.icon || ""}<span>${it.label}</span>`;
     d.onclick = () => {
       $("modalBg").classList.add("hidden");
       it.run();
@@ -421,52 +639,113 @@ function renderModal(q) {
   }
 }
 
-const COMMANDS = [
-  { label: "File: Simpan (Ctrl+S)", run: saveActiveFile },
-  { label: "File: Quick Open (Ctrl+P)", run: () => openQuickOpen() },
-  { label: "View: Toggle Terminal (Ctrl+J)", run: toggleTerminal },
-  { label: "View: Toggle Panel AI Agent", run: () => $("workspace").classList.toggle("no-agent") },
-  { label: "Search: Cari Global", run: () => { switchSide("search"); $("searchInput").focus(); } },
-  { label: "Git: Refresh Status", run: () => switchSide("git") },
-  {
-    label: "Agent: Muat ulang AGENTS.md & Manifest",
-    run: async () => {
-      state.agentsMd = await invoke("load_agents_md", { root: state.root });
-      $("agentsMdBadge").textContent = state.agentsMd ? "AGENTS.md" : "";
-      await loadAgents();
-    },
-  },
-];
-
 async function openQuickOpen() {
   const files = await invoke("list_all_files", { root: state.root });
-  openModal("Buka file di project...", files.map((p) => ({ label: p, run: () => openFile(p) })));
+  openModal(
+    "Cari & buka file di project...",
+    files.map((p) => ({ label: p, icon: fileIconSvg(p.split("/").pop()), run: () => openFile(p) }))
+  );
 }
 
-document.querySelectorAll(".act-btn[data-side]").forEach((b) => {
-  b.onclick = () => switchSide(b.dataset.side);
+const ACTION_MAP = {
+  newFile: async () => {
+    const rel = prompt("Nama file baru (contoh: src/utils.rs):");
+    if (!rel) return;
+    await invoke("write_file", { root: state.root, rel, content: "" });
+    await loadTree();
+    await openFile(rel);
+  },
+  newDir: async () => {
+    const rel = prompt("Nama folder baru:");
+    if (!rel) return;
+    await invoke("create_dir", { root: state.root, rel });
+    await loadTree();
+  },
+  openFolder: openFolderPicker,
+  saveFile: saveActiveFile,
+  quickOpen: openQuickOpen,
+  palette: () => openModal("Command Palette...", COMMANDS),
+  toggleSidebar: () => $("workspace").classList.toggle("no-side"),
+  toggleTerm: toggleTerminal,
+  toggleAgent: () => {
+    const off = $("workspace").classList.toggle("no-agent");
+    $("icoAgent").classList.toggle("active", !off);
+  },
+  openSearch: () => { switchSide("search"); $("searchInput").focus(); },
+  openGit: () => switchSide("git"),
+  openExt: () => switchSide("ext"),
+  openSettings: () => switchSide("settings"),
+  enableWin: async () => {
+    try {
+      const msg = await invoke("register_windows_integration");
+      setMsg(msg);
+      refreshWinIntegration();
+    } catch (err) {
+      setMsg(String(err));
+    }
+  },
+  reloadAgents: async () => {
+    state.agentsMd = await invoke("load_agents_md", { root: state.root });
+    $("agentsMdBadge").textContent = state.agentsMd ? "AGENTS.md" : "";
+    await loadAgents();
+    setMsg("Agen & AGENTS.md dimuat ulang.");
+  },
+};
+
+const COMMANDS = [
+  { label: "File: Open Folder (Ctrl+O)", run: ACTION_MAP.openFolder },
+  { label: "File: Save (Ctrl+S)", run: ACTION_MAP.saveFile },
+  { label: "File: Quick Open (Ctrl+P)", run: ACTION_MAP.quickOpen },
+  { label: "View: Toggle Sidebar", run: ACTION_MAP.toggleSidebar },
+  { label: "View: Toggle Terminal (Ctrl+J)", run: ACTION_MAP.toggleTerm },
+  { label: "View: Toggle AI Agent", run: ACTION_MAP.toggleAgent },
+  { label: "Search: Global Search", run: ACTION_MAP.openSearch },
+  { label: "Git: Refresh Source Control", run: ACTION_MAP.openGit },
+  { label: "Extensions: Open VSX Marketplace", run: ACTION_MAP.openExt },
+  { label: "Preferences: Open Settings", run: ACTION_MAP.openSettings },
+  { label: "Windows: Pasang Klik Kanan & CLI (kodexlr .)", run: ACTION_MAP.enableWin },
+  { label: "Agent: Reload AGENTS.md & Manifest", run: ACTION_MAP.reloadAgents },
+];
+
+// Top Menu dropdown handling
+document.querySelectorAll(".menu-btn").forEach((btn) => {
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    const id = `menu-${btn.dataset.menu}`;
+    document.querySelectorAll(".dropdown").forEach((d) => {
+      if (d.id !== id) d.classList.add("hidden");
+    });
+    $(id).classList.toggle("hidden");
+  };
 });
-$("btnToggleTerm").onclick = toggleTerminal;
-$("btnToggleAgent").onclick = () => $("workspace").classList.toggle("no-agent");
+document.addEventListener("click", () => {
+  document.querySelectorAll(".dropdown").forEach((d) => d.classList.add("hidden"));
+});
+document.querySelectorAll("[data-cmd]").forEach((el) => {
+  el.onclick = () => {
+    document.querySelectorAll(".dropdown").forEach((d) => d.classList.add("hidden"));
+    ACTION_MAP[el.dataset.cmd]?.();
+  };
+});
+
+// Wire controls
+document.querySelectorAll(".act-btn[data-side]").forEach((b) => (b.onclick = () => switchSide(b.dataset.side)));
+$("cmdCenterBtn").onclick = ACTION_MAP.quickOpen;
+$("laySidebar").onclick = ACTION_MAP.toggleSidebar;
+$("layTerm").onclick = ACTION_MAP.toggleTerm;
+$("layAgent").onclick = ACTION_MAP.toggleAgent;
+$("icoTerm").onclick = ACTION_MAP.toggleTerm;
+$("icoAgent").onclick = ACTION_MAP.toggleAgent;
+$("btnOpenFolder").onclick = ACTION_MAP.openFolder;
+$("btnNewFile").onclick = ACTION_MAP.newFile;
+$("btnNewDir").onclick = ACTION_MAP.newDir;
 $("btnRefresh").onclick = () => loadTree();
-$("btnNewFile").onclick = async () => {
-  const rel = prompt("Nama file baru (contoh: src/utils.rs):");
-  if (!rel) return;
-  await invoke("write_file", { root: state.root, rel, content: "" });
-  await loadTree();
-  await openFile(rel);
-};
-$("btnNewDir").onclick = async () => {
-  const rel = prompt("Nama folder baru:");
-  if (!rel) return;
-  await invoke("create_dir", { root: state.root, rel });
-  await loadTree();
-};
 $("searchInput").onkeydown = (e) => e.key === "Enter" && doSearch();
+$("btnExtSearch").onclick = searchMarketplace;
+$("extSearchInput").onkeydown = (e) => e.key === "Enter" && searchMarketplace();
 $("btnCommit").onclick = async () => {
-  const message = $("commitMsg").value.trim();
   try {
-    await invoke("git_commit", { root: state.root, message });
+    await invoke("git_commit", { root: state.root, message: $("commitMsg").value.trim() });
     $("commitMsg").value = "";
     setMsg("Commit berhasil.");
     refreshGit();
@@ -483,15 +762,22 @@ $("btnSaveManifest").onclick = async () => {
     requiresApiKey: true,
     systemPrompt: $("mSys").value.trim(),
   };
-  if (!manifest.id || !manifest.baseUrl || !manifest.model) {
-    return setMsg("ID, Base URL, dan Model wajib diisi.");
-  }
+  if (!manifest.id || !manifest.baseUrl || !manifest.model) return setMsg("ID, Base URL, dan Model wajib diisi.");
   await invoke("save_agent_manifest", { root: state.root, manifest });
   setMsg(`Agen ${manifest.id} tersimpan.`);
   await loadAgents();
 };
 $("btnRestartPty").onclick = startPty;
 $("agentSelect").onchange = applySelectedAgent;
+$("providerPreset").onchange = (e) => {
+  const p = PROVIDERS[e.target.value];
+  if (p) {
+    $("agentBaseUrl").value = p.baseUrl;
+    $("agentModel").value = p.model;
+  }
+};
+$("btnFetchModels").onclick = fetchModels;
+$("agentModelSelect").onchange = (e) => ($("agentModel").value = e.target.value);
 $("btnSendAgent").onclick = sendAgent;
 $("agentPrompt").onkeydown = (e) => (e.ctrlKey || e.metaKey) && e.key === "Enter" && sendAgent();
 $("btnAcceptDiff").onclick = async () => {
@@ -509,14 +795,36 @@ $("btnRejectDiff").onclick = closeDiffReview;
 $("modalInput").oninput = (e) => renderModal(e.target.value);
 $("modalBg").onclick = (e) => e.target === $("modalBg") && $("modalBg").classList.add("hidden");
 
+// Settings listeners
+$("setTheme").onchange = (e) => {
+  const t = THEMES[e.target.value] || THEMES.vscode;
+  savePrefs({ theme: e.target.value, ...t });
+};
+$("setFontSize").onchange = (e) => savePrefs({ fontSize: Number(e.target.value) || 13 });
+$("setSidePos").onchange = (e) => savePrefs({ sidePos: e.target.value });
+$("setAccent").oninput = (e) => savePrefs({ accent: e.target.value });
+$("setBg").oninput = (e) => savePrefs({ bg: e.target.value });
+$("btnEnableWin").onclick = ACTION_MAP.enableWin;
+$("btnDisableWin").onclick = async () => {
+  const msg = await invoke("unregister_windows_integration");
+  setMsg(msg);
+  refreshWinIntegration();
+};
+
 document.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.key.toLowerCase() === "s") {
     e.preventDefault();
     saveActiveFile();
+  } else if (mod && e.key.toLowerCase() === "o") {
+    e.preventDefault();
+    openFolderPicker();
   } else if (mod && e.shiftKey && e.key.toLowerCase() === "p") {
     e.preventDefault();
-    openModal("Command Palette...", COMMANDS);
+    ACTION_MAP.palette();
+  } else if (mod && e.shiftKey && e.key.toLowerCase() === "f") {
+    e.preventDefault();
+    ACTION_MAP.openSearch();
   } else if (mod && e.key.toLowerCase() === "p") {
     e.preventDefault();
     openQuickOpen();
@@ -529,10 +837,16 @@ document.addEventListener("keydown", (e) => {
 });
 
 async function init() {
+  applyPrefs(loadPrefs());
+  renderBuiltinExts();
+  renderRecentFolders();
+
   const root = await invoke("get_initial_root");
   state.root = root.path;
   state.rootName = root.name;
+  $("topProjectName").textContent = root.name;
   $("stRoot").textContent = `KODEXLR — ${root.name}`;
+  pushRecentFolder(root.path);
 
   await listen("pty-output", (e) => term.write(e.payload));
 

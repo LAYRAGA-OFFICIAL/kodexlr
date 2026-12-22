@@ -3,6 +3,7 @@
 mod agents;
 mod fs_ops;
 mod git_ops;
+mod os_integration;
 mod pty_ops;
 mod search_ops;
 
@@ -13,6 +14,8 @@ fn main() {
         .manage(PtyState::default())
         .invoke_handler(tauri::generate_handler![
             fs_ops::get_initial_root,
+            fs_ops::inspect_folder,
+            fs_ops::open_folder_dialog,
             fs_ops::list_dir,
             fs_ops::list_all_files,
             fs_ops::read_file,
@@ -33,7 +36,13 @@ fn main() {
             agents::load_agents_md,
             agents::list_agents,
             agents::save_agent_manifest,
+            agents::delete_agent_manifest,
+            agents::fetch_agent_models,
+            agents::search_openvsx,
             agents::ask_agent,
+            os_integration::check_windows_integration,
+            os_integration::register_windows_integration,
+            os_integration::unregister_windows_integration,
         ])
         .run(tauri::generate_context!())
         .expect("Gagal menjalankan KODEXLR");

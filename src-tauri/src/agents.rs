@@ -110,3 +110,96 @@ pub async fn ask_agent(
         .unwrap_or("")
         .to_string())
 }
+
+#[derive(Serialize)]
+pub struct OpenVsxExt {
+    pub name: String,
+    pub namespace: String,
+    pub display_name: String,
+    pub description: String,
+    pub version: String,
+    pub url: String,
+}
+
+#[tauri::command]
+pub fn delete_agent_manifest(root: String, id: String) -> Result<(), String> {
+    let safe_id: String = id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    let p = Path::new(&root).join(".kodexlr").join("agents").join(format!("{}.json", safe_id));
+    if p.is_file() {
+        fs::remove_file(p).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn fetch_agent_models(base_url: String, api_key: String) -> Result<Vec<String>, String> {
+    let endpoint = format!("{}/models", base_url.trim_end_matches('/'));
+    let client = reqwest::Client::new();
+    let mut req = client.get(&endpoint);
+    if !api_key.trim().is_empty() {
+        req = req.bearer_auth(api_key.trim());
+    }
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("Gagal mengambil daftar model: {}", e))?;
+    let status = resp.status();
+    let body: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    if !status.is_success() {
+        let msg = body["error"]["message"]
+            .as_str()
+            .unwrap_or("API mengembalikan error saat memuat model.");
+        return Err(format!("HTTP {}: {}", status, msg));
+    }
+    let mut models = Vec::new();
+    if let Some(arr) = body["data"].as_array() {
+        for item in arr {
+            if let Some(id) = item["id"].as_str() {
+                models.push(id.to_string());
+            }
+        }
+    } else if let Some(arr) = body["models"].as_array() {
+        for item in arr {
+            if let Some(name) = item["name"].as_str() {
+                models.push(name.to_string());
+            }
+        }
+    }
+    models.sort();
+    Ok(models)
+}
+
+#[tauri::command]
+pub async fn search_openvsx(query: String) -> Result<Vec<OpenVsxExt>, String> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Ok(Vec::new());
+    }
+    let client = reqwest::Client::new();
+    let resp = client
+        .get("https://open-vsx.org/api/-/search")
+        .query(&[("query", q), ("size", "12")])
+        .send()
+        .await
+        .map_err(|e| format!("Gagal menghubungi Open VSX: {}", e))?;
+    let body: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    if let Some(exts) = body["extensions"].as_array() {
+        for e in exts {
+            let ns = e["namespace"].as_str().unwrap_or("").to_string();
+            let name = e["name"].as_str().unwrap_or("").to_string();
+            out.push(OpenVsxExt {
+                display_name: e["displayName"].as_str().unwrap_or(&name).to_string(),
+                description: e["description"].as_str().unwrap_or("").to_string(),
+                version: e["version"].as_str().unwrap_or("").to_string(),
+                url: format!("https://open-vsx.org/extension/{}/{}", ns, name),
+                namespace: ns,
+                name,
+            });
+        }
+    }
+    Ok(out)
+}

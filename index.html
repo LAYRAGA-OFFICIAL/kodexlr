@@ -7,22 +7,75 @@
 </head>
 <body>
   <div class="app">
+    <header class="menubar">
+      <div class="menu-left">
+        <img src="/src/assets/logo.png" alt="KODEXLR" class="top-logo" />
+        <div class="menu-item">
+          <button class="menu-btn" data-menu="file">File</button>
+          <div class="dropdown hidden" id="menu-file">
+            <button data-cmd="newFile">New File...</button>
+            <button data-cmd="newDir">New Folder...</button>
+            <button data-cmd="openFolder">Open Folder... <kbd>Ctrl+O</kbd></button>
+            <button data-cmd="saveFile">Save <kbd>Ctrl+S</kbd></button>
+            <button data-cmd="quickOpen">Quick Open <kbd>Ctrl+P</kbd></button>
+          </div>
+        </div>
+        <div class="menu-item">
+          <button class="menu-btn" data-menu="view">View</button>
+          <div class="dropdown hidden" id="menu-view">
+            <button data-cmd="palette">Command Palette <kbd>Ctrl+Shift+P</kbd></button>
+            <button data-cmd="toggleSidebar">Toggle Sidebar</button>
+            <button data-cmd="toggleTerm">Toggle Terminal <kbd>Ctrl+J</kbd></button>
+            <button data-cmd="toggleAgent">Toggle AI Agent</button>
+            <button data-cmd="openSettings">Settings</button>
+          </div>
+        </div>
+        <div class="menu-item">
+          <button class="menu-btn" data-menu="go">Go</button>
+          <div class="dropdown hidden" id="menu-go">
+            <button data-cmd="quickOpen">Go to File... <kbd>Ctrl+P</kbd></button>
+            <button data-cmd="openSearch">Global Search <kbd>Ctrl+Shift+F</kbd></button>
+            <button data-cmd="openGit">Source Control</button>
+            <button data-cmd="openExt">Extensions &amp; Marketplace</button>
+          </div>
+        </div>
+        <div class="menu-item">
+          <button class="menu-btn" data-menu="help">Help</button>
+          <div class="dropdown hidden" id="menu-help">
+            <button data-cmd="enableWin">Pasang Klik Kanan &amp; CLI (kodexlr .)</button>
+            <button data-cmd="reloadAgents">Reload AGENTS.md &amp; Agents</button>
+          </div>
+        </div>
+      </div>
+
+      <button class="cmd-center" id="cmdCenterBtn" title="Quick Open (Ctrl+P)">
+        <span id="topProjectName">KODEXLR</span>
+      </button>
+
+      <div class="menu-right">
+        <button class="layout-btn" id="laySidebar" title="Toggle Sidebar">◧</button>
+        <button class="layout-btn" id="layTerm" title="Toggle Terminal (Ctrl+J)">⬓</button>
+        <button class="layout-btn" id="layAgent" title="Toggle AI Agent">◨</button>
+      </div>
+    </header>
+
     <div class="workspace" id="workspace">
       <nav class="activity">
-        <img src="/src/assets/logo.png" alt="KODEXLR" class="brand-logo" title="KODEXLR" />
-        <button class="act-btn active" data-side="files" title="Explorer">📁</button>
-        <button class="act-btn" data-side="search" title="Cari Global">🔍</button>
-        <button class="act-btn" data-side="git" title="Source Control">🌿</button>
-        <button class="act-btn" data-side="agents" title="Kelola Agen">🧩</button>
+        <button class="act-btn active" data-side="files" id="icoFiles" title="Explorer"></button>
+        <button class="act-btn" data-side="search" id="icoSearch" title="Cari Global"></button>
+        <button class="act-btn" data-side="git" id="icoGit" title="Source Control"></button>
+        <button class="act-btn" data-side="ext" id="icoExt" title="Extensions &amp; Agents"></button>
         <div class="act-spacer"></div>
-        <button class="act-btn" id="btnToggleTerm" title="Toggle Terminal (Ctrl+J)">⌨️</button>
-        <button class="act-btn active" id="btnToggleAgent" title="Toggle Agent Panel">🤖</button>
+        <button class="act-btn" id="icoTerm" title="Toggle Terminal (Ctrl+J)"></button>
+        <button class="act-btn active" id="icoAgent" title="Toggle AI Agent"></button>
+        <button class="act-btn" data-side="settings" id="icoSettings" title="Settings"></button>
       </nav>
 
-      <aside class="sidebar">
+      <aside class="sidebar" id="sidebar">
         <div class="panel-hdr">
           <span id="sideTitle">EXPLORER</span>
           <span id="sideActions">
+            <button class="sm" id="btnOpenFolder" title="Open Folder (Ctrl+O)">Open</button>
             <button class="sm" id="btnNewFile" title="File baru">+F</button>
             <button class="sm" id="btnNewDir" title="Folder baru">+D</button>
             <button class="sm" id="btnRefresh" title="Muat ulang">↻</button>
@@ -33,7 +86,7 @@
 
         <div class="side-pane hidden" id="paneSearch">
           <div class="form-box">
-            <input id="searchInput" placeholder="Cari teks (Enter)..." />
+            <input id="searchInput" placeholder="Cari teks di project (Enter)..." />
             <label class="inline"><input type="checkbox" id="searchCase" /> Peka huruf besar/kecil</label>
           </div>
           <div id="searchResults"></div>
@@ -48,17 +101,67 @@
           <div id="gitFiles"></div>
         </div>
 
-        <div class="side-pane hidden" id="paneAgents">
+        <div class="side-pane hidden" id="paneExt">
           <div class="form-box">
-            <div class="muted">Tambah Manifest Agen (.kodexlr/agents/)</div>
-            <input id="mId" placeholder="ID (contoh: groq-llama)" />
-            <input id="mName" placeholder="Nama tampilan" />
+            <input id="extSearchInput" placeholder="Cari di Open VSX Marketplace..." />
+            <button class="sm primary" id="btnExtSearch">Cari Extension</button>
+          </div>
+          <div class="section-label">BUILT-IN &amp; RINGAN</div>
+          <div id="builtinExtList"></div>
+          <div class="section-label">HASIL OPEN VSX</div>
+          <div id="openVsxResults"></div>
+          <div class="section-label">TAMBAH AGEN KUSTOM</div>
+          <div class="form-box">
+            <input id="mId" placeholder="ID (contoh: custom-deepseek)" />
+            <input id="mName" placeholder="Nama agen" />
             <input id="mUrl" placeholder="Base URL (contoh: https://api.groq.com/openai/v1)" />
-            <input id="mModel" placeholder="Model" />
+            <input id="mModel" placeholder="Model (atau klik Ambil Model di kanan)" />
             <textarea id="mSys" placeholder="System prompt singkat..."></textarea>
-            <button class="sm primary" id="btnSaveManifest">Simpan Agen</button>
+            <button class="sm primary" id="btnSaveManifest">Simpan ke .kodexlr/agents/</button>
           </div>
           <div id="installedAgents"></div>
+        </div>
+
+        <div class="side-pane hidden" id="paneSettings">
+          <div class="form-box">
+            <div class="section-label" style="padding:0;">TAMPILAN &amp; TEMA</div>
+            <label class="field">Tema Warna
+              <select id="setTheme">
+                <option value="vscode">VS Code Dark+</option>
+                <option value="midnight">Midnight Navy</option>
+                <option value="tokyo">Tokyo Night</option>
+                <option value="dracula">Dracula Soft</option>
+                <option value="oled">OLED Pure Black</option>
+              </select>
+            </label>
+            <label class="field">Ukuran Font Editor
+              <input id="setFontSize" type="number" min="11" max="20" value="13" />
+            </label>
+            <label class="field">Posisi Sidebar
+              <select id="setSidePos">
+                <option value="left">Kiri</option>
+                <option value="right">Kanan</option>
+              </select>
+            </label>
+            <label class="field">Warna Aksen
+              <input id="setAccent" type="color" value="#007acc" />
+            </label>
+            <label class="field">Warna Background Editor
+              <input id="setBg" type="color" value="#1e1e1e" />
+            </label>
+          </div>
+
+          <div class="form-box">
+            <div class="section-label" style="padding:0;">INTEGRASI WINDOWS</div>
+            <div class="muted" id="winIntStatus">Memeriksa status...</div>
+            <button class="sm primary" id="btnEnableWin">Aktifkan Klik Kanan &amp; CLI (kodexlr .)</button>
+            <button class="sm" id="btnDisableWin">Hapus Menu Klik Kanan</button>
+          </div>
+
+          <div class="form-box">
+            <div class="section-label" style="padding:0;">PROJECT TERAKHIR</div>
+            <div id="recentFolders"></div>
+          </div>
         </div>
       </aside>
 
@@ -66,7 +169,19 @@
         <div class="tabs" id="tabs"></div>
 
         <div class="editor-area">
+          <div id="welcomeScreen" class="welcome">
+            <img src="/src/assets/logo.png" alt="KODEXLR" class="welcome-logo" />
+            <div class="welcome-title">KODEXLR</div>
+            <div class="welcome-shortcuts">
+              <button class="sc-row" data-cmd="openFolder"><span>Open Folder</span><kbd>Ctrl+O</kbd></button>
+              <button class="sc-row" data-cmd="palette"><span>Show All Commands</span><kbd>Ctrl+Shift+P</kbd></button>
+              <button class="sc-row" data-cmd="quickOpen"><span>Go to File</span><kbd>Ctrl+P</kbd></button>
+              <button class="sc-row" data-cmd="toggleTerm"><span>Toggle Terminal</span><kbd>Ctrl+J</kbd></button>
+            </div>
+          </div>
+
           <div id="editorHost" class="cm-host"></div>
+
           <div id="diffOverlay" class="diff-overlay hidden">
             <div class="diff-bar">
               <span id="diffTitle">Review Perubahan</span>
@@ -88,16 +203,30 @@
         </section>
       </main>
 
-      <aside class="agent-panel">
+      <aside class="agent-panel" id="agentPanel">
         <div class="panel-hdr">
           <span>AI AGENT</span>
           <span class="badge" id="agentsMdBadge"></span>
         </div>
         <div class="form-box">
           <select id="agentSelect"></select>
-          <input id="agentBaseUrl" placeholder="Base URL" />
-          <input id="agentModel" placeholder="Model" />
+          <select id="providerPreset">
+            <option value="">— Preset Provider Cepat —</option>
+            <option value="groq">Groq Cloud (Cepat &amp; Ringan)</option>
+            <option value="openrouter">OpenRouter (Multi Model)</option>
+            <option value="gemini">Google Gemini (OpenAI Compat)</option>
+            <option value="deepseek">DeepSeek API</option>
+            <option value="openai">OpenAI</option>
+            <option value="ollama">Ollama (Lokal)</option>
+            <option value="lmstudio">LM Studio (Lokal)</option>
+          </select>
+          <input id="agentBaseUrl" placeholder="Base URL (contoh: https://api.groq.com/openai/v1)" />
           <input id="agentApiKey" type="password" placeholder="API Key (kosong untuk lokal)" />
+          <div class="row">
+            <button class="sm primary" id="btnFetchModels" style="flex:1;">Ambil Model Otomatis</button>
+          </div>
+          <select id="agentModelSelect" class="hidden"></select>
+          <input id="agentModel" placeholder="Nama model" />
         </div>
         <div class="chat-box" id="chatBox"></div>
         <div class="chat-input">

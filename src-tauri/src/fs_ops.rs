@@ -169,3 +169,37 @@ pub fn delete_path(root: String, rel: String) -> Result<(), String> {
         fs::remove_file(path).map_err(|e| e.to_string())
     }
 }
+
+#[tauri::command]
+pub fn inspect_folder(path: String) -> Result<RootInfo, String> {
+    let p = PathBuf::from(&path);
+    if !p.is_dir() {
+        return Err(format!("Folder tidak ditemukan: {}", path));
+    }
+    let canonical = p.canonicalize().unwrap_or(p);
+    let name = canonical
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| canonical.to_string_lossy().to_string());
+    Ok(RootInfo {
+        name,
+        path: canonical.to_string_lossy().to_string(),
+    })
+}
+
+#[tauri::command]
+pub fn open_folder_dialog() -> Result<Option<RootInfo>, String> {
+    if !cfg!(target_os = "windows") {
+        return Err("Dialog folder bawaan saat ini hanya aktif di Windows.".into());
+    }
+    let script = "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = 'Pilih folder project untuk dibuka di KODEXLR'; if ($f.ShowDialog() -eq 'OK') { Write-Output $f.SelectedPath }";
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-STA", "-Command", script])
+        .output()
+        .map_err(|e| format!("Gagal membuka dialog folder: {}", e))?;
+    let selected = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if selected.is_empty() {
+        return Ok(None);
+    }
+    inspect_folder(selected).map(Some)
+}
