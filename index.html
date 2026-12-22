@@ -123,24 +123,16 @@
         </div>
 
         <div class="side-pane hidden" id="paneExt">
+          <div class="section-label">AGEN CODING TERMINAL (LANGSUNG JALAN)</div>
+          <div id="agentCatalog"></div>
+          <div class="section-label">CARI DI OPEN VSX MARKETPLACE</div>
           <div class="form-box">
-            <input id="extSearchInput" autocomplete="off" placeholder="Cari di Open VSX Marketplace..." />
+            <input id="extSearchInput" autocomplete="off" placeholder="Cari extension (mis. cline, python, theme)..." />
             <button class="sm primary" id="btnExtSearch">Cari Extension</button>
           </div>
-          <div class="section-label">BUILT-IN &amp; RINGAN</div>
-          <div id="builtinExtList"></div>
-          <div class="section-label">HASIL OPEN VSX</div>
           <div id="openVsxResults"></div>
-          <div class="section-label">TAMBAH AGEN KUSTOM</div>
-          <div class="form-box">
-            <input id="mId" placeholder="ID (contoh: custom-deepseek)" />
-            <input id="mName" placeholder="Nama agen" />
-            <input id="mUrl" placeholder="Base URL (contoh: https://api.groq.com/openai/v1)" />
-            <input id="mModel" placeholder="Model" />
-            <textarea id="mSys" placeholder="System prompt singkat..."></textarea>
-            <button class="sm primary" id="btnSaveManifest">Simpan ke .kodexlr/agents/</button>
-          </div>
-          <div id="installedAgents"></div>
+          <div class="section-label">FITUR BAWAAN RINGAN</div>
+          <div id="builtinExtList"></div>
         </div>
 
         <div class="side-pane hidden" id="paneSettings">
@@ -156,7 +148,11 @@
               </select>
             </label>
             <label class="field">Ukuran Font Editor
-              <input id="setFontSize" type="number" min="11" max="20" value="13" />
+              <input id="setFontSize" type="number" min="11" max="24" value="13" />
+            </label>
+            <label class="field">
+              <span class="row"><span>Skala Tampilan (Zoom UI)</span><span id="setUiScaleVal">100%</span></span>
+              <input id="setUiScale" type="range" min="80" max="125" step="5" value="100" />
             </label>
             <label class="field">Posisi Sidebar
               <select id="setSidePos">
@@ -194,6 +190,7 @@
         </div>
       </aside>
 
+      <div class="splitter-col" id="splitSide" title="Geser untuk atur lebar Sidebar (klik ganda: reset)"></div>
       <main class="center no-term" id="center">
         <div class="tabs" id="tabs"></div>
 
@@ -223,6 +220,7 @@
           </div>
         </div>
 
+        <div class="splitter-row" id="splitTerm" title="Geser untuk atur tinggi Terminal (klik ganda: reset)"></div>
         <section class="terminal-panel">
           <div class="panel-hdr">
             <span>TERMINAL (PTY)</span>
@@ -232,6 +230,7 @@
         </section>
       </main>
 
+      <div class="splitter-col" id="splitAgent" title="Geser untuk atur lebar Panel AI (klik ganda: reset)"></div>
       <aside class="agent-panel" id="agentPanel">
         <div class="panel-hdr">
           <span class="hdr-left">
@@ -251,25 +250,38 @@
         </button>
 
         <div class="form-box hidden" id="agentConfigBox">
-          <select id="agentSelect"></select>
-          <select id="providerPreset">
-            <option value="">— Preset Provider Cepat —</option>
-            <option value="groq">Groq Cloud (Cepat &amp; Ringan)</option>
-            <option value="openrouter">OpenRouter (Multi Model)</option>
-            <option value="gemini">Google Gemini (OpenAI Compat)</option>
-            <option value="deepseek">DeepSeek API</option>
-            <option value="openai">OpenAI</option>
-            <option value="ollama">Ollama (Lokal)</option>
-            <option value="lmstudio">LM Studio (Lokal)</option>
-          </select>
-          <input id="agentBaseUrl" autocomplete="off" placeholder="Base URL (contoh: https://api.groq.com/openai/v1)" />
-          <input id="agentApiKey" autocomplete="off" type="password" placeholder="API Key (kosong untuk lokal)" />
+          <label class="field">Provider Preset
+            <select id="providerPreset">
+              <option value="freellmapi">FreeLLMAPI (Lokal :31415)</option>
+              <option value="groq">Groq Cloud (Cepat &amp; Gratis)</option>
+              <option value="openrouter">OpenRouter (Multi Model)</option>
+              <option value="gemini">Google Gemini (OpenAI Compat)</option>
+              <option value="deepseek">DeepSeek API</option>
+              <option value="openai">OpenAI</option>
+              <option value="ollama">Ollama (Lokal :11434)</option>
+              <option value="lmstudio">LM Studio (Lokal :1234)</option>
+              <option value="custom">Custom URL (Bebas)</option>
+            </select>
+          </label>
+          <label class="field">Base URL (OpenAI Compatible)
+            <input id="agentBaseUrl" autocomplete="off" placeholder="http://127.0.0.1:31415/v1" />
+          </label>
+          <label class="field">API Key
+            <div class="row">
+              <input id="agentApiKey" type="password" autocomplete="off" placeholder="Tempel API Key (kosong jika Ollama lokal)" style="flex:1;" />
+              <button class="sm" id="btnToggleKey" title="Tampilkan/Sembunyikan API Key">👁</button>
+            </div>
+          </label>
           <div class="row">
-            <button class="sm primary" id="btnFetchModels" style="flex:1;">Ambil Model Otomatis</button>
-            <button class="sm" id="btnAutoLocal" title="Cek Ollama/LM Studio lokal">Lokal</button>
+            <button class="sm" id="btnAutoLocal" title="Deteksi FreeLLMAPI / Ollama / LM Studio">Deteksi Lokal</button>
+            <button class="sm" id="btnFetchModels" style="flex:1;">Ambil Model</button>
+            <button class="sm primary" id="btnTestConn">Tes Koneksi</button>
           </div>
-          <select id="agentModelSelect" class="hidden"></select>
-          <input id="agentModel" autocomplete="off" placeholder="Nama model" />
+          <div id="connTestResult" class="conn-result hidden"></div>
+          <label class="field">Model
+            <select id="agentModelSelect" class="hidden"></select>
+            <input id="agentModel" autocomplete="off" placeholder="Nama model (atau klik Ambil Model)" />
+          </label>
         </div>
 
         <div class="quick-chips">

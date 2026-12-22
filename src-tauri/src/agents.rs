@@ -213,3 +213,121 @@ pub async fn search_openvsx(query: String) -> Result<Vec<OpenVsxExt>, String> {
     }
     Ok(out)
 }
+
+#[derive(Serialize)]
+pub struct ConnectionTestResult {
+    pub ok: bool,
+    pub latency_ms: u128,
+    pub model_used: String,
+    pub reply: String,
+    pub message: String,
+}
+
+#[tauri::command]
+pub async fn test_agent_connection(
+    base_url: String,
+    api_key: String,
+    model: String,
+) -> Result<ConnectionTestResult, String> {
+    let start = std::time::Instant::now();
+    let base = normalize_base_url(&base_url);
+    if base.is_empty() {
+        return Err("Base URL tidak boleh kosong.".into());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    // Check /models first
+    let models_url = format!("{}/models", base);
+    let mut mreq = client.get(&models_url);
+    if !api_key.trim().is_empty() {
+        mreq = mreq.bearer_auth(api_key.trim());
+    }
+    let mut chosen_model = model.trim().to_string();
+    match mreq.send().await {
+        Ok(resp) if resp.status().is_success() => {
+            if let Ok(body) = resp.json::<serde_json::Value>().await {
+                if chosen_model.is_empty() {
+                    if let Some(first) = body["data"].as_array().and_then(|a| a.first()).and_then(|x| x["id"].as_str()) {
+                        chosen_model = first.to_string();
+                    }
+                }
+            }
+        }
+        Ok(resp) => {
+            let status = resp.status();
+            let text = resp.text().await.unwrap_or_default();
+            return Ok(ConnectionTestResult {
+                ok: false,
+                latency_ms: start.elapsed().as_millis(),
+                model_used: chosen_model,
+                reply: String::new(),
+                message: format!("HTTP {} saat cek API Key/models: {}", status, text.chars().take(180).collect::<String>()),
+            });
+        }
+        Err(e) => {
+            return Ok(ConnectionTestResult {
+                ok: false,
+                latency_ms: start.elapsed().as_millis(),
+                model_used: chosen_model,
+                reply: String::new(),
+                message: format!("Tidak bisa terhubung ke {} ({})", base, e),
+            });
+        }
+    }
+
+    if chosen_model.is_empty() {
+        return Ok(ConnectionTestResult {
+            ok: false,
+            latency_ms: start.elapsed().as_millis(),
+            model_used: String::new(),
+            reply: String::new(),
+            message: "Koneksi & API Key OK, tapi nama model masih kosong.".into(),
+        });
+    }
+
+    // Send tiny ping completion
+    let chat_url = format!("{}/chat/completions", base);
+    let mut creq = client.post(&chat_url).json(&serde_json::json!({
+        "model": chosen_model,
+        "messages": [{"role": "user", "content": "Balas singkat: OK"}],
+        "max_tokens": 12,
+        "temperature": 0
+    }));
+    if !api_key.trim().is_empty() {
+        creq = creq.bearer_auth(api_key.trim());
+    }
+    match creq.send().await {
+        Ok(resp) => {
+            let status = resp.status();
+            let body: serde_json::Value = resp.json().await.unwrap_or_default();
+            if !status.is_success() {
+                let msg = body["error"]["message"].as_str().unwrap_or("Model menolak request.");
+                return Ok(ConnectionTestResult {
+                    ok: false,
+                    latency_ms: start.elapsed().as_millis(),
+                    model_used: chosen_model,
+                    reply: String::new(),
+                    message: format!("HTTP {}: {}", status, msg),
+                });
+            }
+            let reply = body["choices"][0]["message"]["content"].as_str().unwrap_or("OK").trim().to_string();
+            Ok(ConnectionTestResult {
+                ok: true,
+                latency_ms: start.elapsed().as_millis(),
+                model_used: chosen_model,
+                reply: reply.clone(),
+                message: format!("Terhubung! Model merespons dalam {} ms: "{}"", start.elapsed().as_millis(), reply),
+            })
+        }
+        Err(e) => Ok(ConnectionTestResult {
+            ok: false,
+            latency_ms: start.elapsed().as_millis(),
+            model_used: chosen_model,
+            reply: String::new(),
+            message: format!("Gagal tes model: {}", e),
+        }),
+    }
+}

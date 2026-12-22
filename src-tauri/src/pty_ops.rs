@@ -43,7 +43,11 @@ pub fn pty_start(
     };
 
     let mut cmd = CommandBuilder::new(shell);
-    cmd.cwd(root);
+    if !root.trim().is_empty() && std::path::Path::new(&root).is_dir() {
+        cmd.cwd(&root);
+    } else if let Ok(home) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) {
+        cmd.cwd(home);
+    }
 
     let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
     drop(pair.slave);

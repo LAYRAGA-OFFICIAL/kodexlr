@@ -18,6 +18,7 @@ const THEMES = {
 };
 
 const PROVIDERS = {
+  freellmapi: { baseUrl: "http://127.0.0.1:31415/v1", model: "" },
   groq: { baseUrl: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile" },
   openrouter: { baseUrl: "https://openrouter.ai/api/v1", model: "qwen/qwen-2.5-coder-32b-instruct:free" },
   gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.0-flash" },
@@ -25,7 +26,47 @@ const PROVIDERS = {
   openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
   ollama: { baseUrl: "http://localhost:11434/v1", model: "qwen2.5-coder:7b" },
   lmstudio: { baseUrl: "http://localhost:1234/v1", model: "local-model" },
+  custom: { baseUrl: "", model: "" },
 };
+
+const AGENT_CATALOG = [
+  {
+    name: "Claude Code",
+    badge: "CLI",
+    desc: "Agen terminal dari Anthropic untuk merencanakan & mengedit file langsung di repo. Bisa terhubung ke FreeLLMAPI.",
+    actions: [
+      { label: "Setup FreeLLMAPI", cmd: "npx freellmapi setup-claude --url http://127.0.0.1:31415", primary: true },
+      { label: "Jalankan claude", cmd: "claude" },
+    ],
+  },
+  {
+    name: "Codex CLI",
+    badge: "CLI",
+    desc: "Agen terminal dari OpenAI yang menjalankan tugas coding langsung di folder proyekmu.",
+    actions: [
+      { label: "Setup FreeLLMAPI", cmd: "npx freellmapi setup-codex --url http://127.0.0.1:31415", primary: true },
+      { label: "Jalankan codex", cmd: "codex" },
+    ],
+  },
+  {
+    name: "OpenCode / Aider",
+    badge: "CLI",
+    desc: "Agen coding open-source ringan yang jalan langsung di Terminal KODEXLR.",
+    actions: [
+      { label: "Install Aider", cmd: "pip install aider-install && aider-install" },
+      { label: "Jalankan aider", cmd: "aider" },
+    ],
+  },
+  {
+    name: "Cline (VS Code)",
+    badge: ".vsix",
+    desc: "Ekstensi .vsix butuh VS Code Extension Host (Node.js/Electron), jadi tidak berjalan langsung di Rust/Tauri. Buka di Open VSX atau setup untuk VS Code.",
+    actions: [
+      { label: "Setup Cline (FreeLLMAPI)", cmd: "npx freellmapi setup-cline --url http://127.0.0.1:31415" },
+      { label: "Halaman Open VSX", url: "https://open-vsx.org/extension/saoudrizwan/claude-dev" },
+    ],
+  },
+];
 
 const BUILTIN_EXTS = [
   { name: "Material Icon Theme (KODEXLR Built-in)", desc: "Ikon file & folder SVG ringan bawaan", status: "Aktif" },
@@ -146,6 +187,13 @@ function applyPrefs(prefs) {
   $("setBg").value = prefs.bg;
   $("setOpacity").value = String(pct);
   $("setOpacityVal").textContent = `${pct}%`;
+  const scale = Math.min(125, Math.max(80, Number(prefs.uiScale ?? 100)));
+  document.documentElement.style.zoom = `${scale}%`;
+  if ($("setUiScale")) $("setUiScale").value = String(scale);
+  if ($("setUiScaleVal")) $("setUiScaleVal").textContent = `${scale}%`;
+  if (prefs.sideW) r.setProperty("--side-w", `${prefs.sideW}px`);
+  if (prefs.agentW) r.setProperty("--agent-w", `${prefs.agentW}px`);
+  if (prefs.termH) r.setProperty("--term-h", `${prefs.termH}px`);
 }
 
 function loadPrefs() {
@@ -162,6 +210,10 @@ function loadPrefs() {
       fontSize: saved.fontSize || 13,
       sidePos: saved.sidePos || "left",
       opacity: saved.opacity ?? 100,
+      uiScale: saved.uiScale ?? 100,
+      sideW: saved.sideW || 230,
+      agentW: saved.agentW || 300,
+      termH: saved.termH || 210,
     };
   } catch {
     return { theme: "vscode", ...THEMES.vscode, fontSize: 13, sidePos: "left", opacity: 100 };
@@ -282,6 +334,11 @@ async function saveActiveFile() {
 
 async function loadTree(rel = "", depth = 0, host = $("paneFiles")) {
   if (depth === 0) host.innerHTML = "";
+  if (!state.root) {
+    host.innerHTML = `<div class="empty-explorer"><div>Belum ada folder proyek yang dibuka.</div><button class="sm primary" id="emptyOpenBtn">Open Folder</button></div>`;
+    $("emptyOpenBtn").onclick = openFolderPicker;
+    return;
+  }
   const items = await invoke("list_dir", { root: state.root, rel });
   for (const it of items) {
     const row = document.createElement("div");
@@ -368,6 +425,7 @@ async function openFolderPicker() {
 }
 
 async function doSearch() {
+  if (!state.root) return setMsg("Buka folder project dulu sebelum mencari.");
   const query = $("searchInput").value;
   const caseSensitive = $("searchCase").checked;
   const box = $("searchResults");
@@ -387,6 +445,11 @@ async function doSearch() {
 }
 
 async function refreshGit() {
+  if (!state.root) {
+    $("gitBranchLabel").textContent = "Belum ada folder";
+    $("gitFiles").innerHTML = `<div class="hit">Buka folder project dulu.</div>`;
+    return;
+  }
   const info = await invoke("git_info", { root: state.root });
   const box = $("gitFiles");
   box.innerHTML = "";
@@ -431,6 +494,36 @@ async function refreshGit() {
   }
 }
 
+async function runInTerminal(cmd) {
+  if ($("center").classList.contains("no-term")) await toggleTerminal();
+  setTimeout(() => {
+    invoke("pty_write", { data: cmd + "\r\n" }).catch((e) => setMsg(String(e)));
+  }, state.ptyStarted ? 60 : 500);
+  setMsg(`Menjalankan di Terminal: ${cmd}`);
+}
+
+function renderAgentCatalog() {
+  const box = $("agentCatalog");
+  if (!box) return;
+  box.innerHTML = "";
+  for (const ag of AGENT_CATALOG) {
+    const card = document.createElement("div");
+    card.className = "agent-card";
+    card.innerHTML = `<div class="agent-card-title"><span>${ag.name}</span><span class="badge">${ag.badge}</span></div><div class="agent-card-desc">${ag.desc}</div>`;
+    const actRow = document.createElement("div");
+    actRow.className = "agent-card-actions";
+    for (const a of ag.actions) {
+      const b = document.createElement("button");
+      b.className = "sm" + (a.primary ? " primary" : "");
+      b.textContent = a.label;
+      b.onclick = () => (a.url ? window.open(a.url, "_blank") : runInTerminal(a.cmd));
+      actRow.appendChild(b);
+    }
+    card.appendChild(actRow);
+    box.appendChild(card);
+  }
+}
+
 function renderBuiltinExts() {
   const box = $("builtinExtList");
   box.innerHTML = "";
@@ -465,82 +558,82 @@ async function searchMarketplace() {
   }
 }
 
-async function loadAgents() {
-  state.agents = await invoke("list_agents", { root: state.root });
-  if (!state.agents.length) {
-    state.agents = [
-      { id: "groq-llama-3.3", name: "Llama 3.3 70B (Groq Cloud)", ...PROVIDERS.groq, requiresApiKey: true, systemPrompt: "Kamu adalah agen coding ringkas dan akurat berbahasa Indonesia." },
-      { id: "openrouter-coder", name: "OpenRouter (Multi Model)", ...PROVIDERS.openrouter, requiresApiKey: true, systemPrompt: "Kamu adalah agen coding ringkas dan akurat berbahasa Indonesia." },
-      { id: "ollama-qwen-coder", name: "Qwen 2.5 Coder (Ollama Lokal)", ...PROVIDERS.ollama, requiresApiKey: false, systemPrompt: "Kamu adalah agen coding ringkas dan akurat berbahasa Indonesia." },
-    ];
-  }
-  const sel = $("agentSelect");
-  const list = $("installedAgents");
-  sel.innerHTML = "";
-  list.innerHTML = "";
-  for (const a of state.agents) {
-    const opt = document.createElement("option");
-    opt.value = a.id;
-    opt.textContent = a.name;
-    sel.appendChild(opt);
-
-    const item = document.createElement("div");
-    item.className = "hit";
-    item.innerHTML = `<b>${a.name}</b><br/>${a.model} — ${a.baseUrl}`;
-    list.appendChild(item);
-  }
-  applySelectedAgent();
-}
-
-function updateModelBar() {
-  const model = $("agentModel").value.trim() || "Pilih Model";
-  const url = $("agentBaseUrl").value.trim();
-  let host = "Custom";
-  try { host = new URL(url).hostname.replace("api.", "").replace("generativelanguage.", ""); } catch {}
-  $("activeModelLabel").textContent = `${model} • ${host}`;
-}
-
-function renderAgentEmpty() {
-  const box = $("chatBox");
-  if (state.chat.length || box.children.length) return;
-  box.innerHTML = `
-    <div class="agent-empty">
-      <div class="agent-empty-title">AI Coding Agent siap membantu</div>
-      <div class="agent-empty-desc">Klik bar model di atas untuk ganti provider (Groq, OpenRouter, Gemini, DeepSeek, Ollama/LM Studio lokal).</div>
-      <div class="agent-starters">
-        <button class="starter-btn" data-starter="Jelaskan fungsi dan alur kode di file ini secara singkat.">Jelaskan file yang sedang dibuka</button>
-        <button class="starter-btn" data-starter="Periksa bug atau error pada kode ini lalu berikan versi perbaikannya.">Cari &amp; perbaiki bug</button>
-        <button class="starter-btn" data-starter="Buatkan halaman HTML5 modern lengkap dengan CSS responsif.">Buat template HTML5 modern</button>
-        <button class="starter-btn" data-starter="Optimalkan kode ini agar lebih ringan, bersih, dan mudah dirawat.">Optimalkan &amp; refactor kode</button>
-      </div>
-    </div>
-  `;
-  box.querySelectorAll("[data-starter]").forEach((btn) => {
-    btn.onclick = () => {
-      $("agentPrompt").value = btn.dataset.starter;
-      $("agentPrompt").focus();
-    };
-  });
-}
-
-function applySelectedAgent() {
-  const a = state.agents.find((x) => x.id === $("agentSelect").value) || state.agents[0];
-  if (!a) return;
-  $("agentBaseUrl").value = a.baseUrl;
-  $("agentModel").value = a.model;
-  $("agentApiKey").value = localStorage.getItem(`kodexlr_key_${a.id}`) || "";
+function saveAiCfg() {
+  const cfg = {
+    preset: $("providerPreset").value,
+    baseUrl: $("agentBaseUrl").value.trim(),
+    apiKey: $("agentApiKey").value.trim(),
+    model: $("agentModel").value.trim(),
+  };
+  localStorage.setItem("kodexlr_ai_cfg", JSON.stringify(cfg));
   updateModelBar();
 }
 
-async function fetchModels() {
+function loadAiCfg() {
+  try {
+    const cfg = JSON.parse(localStorage.getItem("kodexlr_ai_cfg") || "{}");
+    const preset = cfg.preset || "freellmapi";
+    $("providerPreset").value = preset;
+    $("agentBaseUrl").value = cfg.baseUrl || PROVIDERS[preset]?.baseUrl || "http://127.0.0.1:31415/v1";
+    $("agentApiKey").value = cfg.apiKey || "";
+    $("agentModel").value = cfg.model || PROVIDERS[preset]?.model || "";
+  } catch {
+    $("providerPreset").value = "freellmapi";
+    $("agentBaseUrl").value = "http://127.0.0.1:31415/v1";
+  }
+  updateModelBar();
+}
+
+async function loadAgents() {
+  loadAiCfg();
+}
+
+function applySelectedAgent() {
+  saveAiCfg();
+}
+
+function showConnStatus(cls, text) {
+  const el = $("connTestResult");
+  el.className = `conn-result ${cls}`;
+  el.textContent = text;
+}
+
+async function testConnection() {
+  saveAiCfg();
   const baseUrl = $("agentBaseUrl").value.trim();
   const apiKey = $("agentApiKey").value.trim();
-  if (!baseUrl) return setMsg("Isi Base URL terlebih dahulu.");
-  setMsg("Mengambil daftar model...");
+  const model = $("agentModel").value.trim();
+  if (!baseUrl) return showConnStatus("err", "Base URL wajib diisi.");
+  showConnStatus("loading", "Menguji koneksi, API Key & model...");
+  try {
+    const res = await invoke("test_agent_connection", { baseUrl, apiKey, model });
+    if (res.ok) {
+      if (res.model_used && !model) {
+        $("agentModel").value = res.model_used;
+        saveAiCfg();
+      }
+      showConnStatus("ok", res.message);
+      setMsg(`Koneksi AI OK (${res.latency_ms} ms)`);
+    } else {
+      showConnStatus("err", res.message);
+      setMsg("Tes koneksi gagal.");
+    }
+  } catch (err) {
+    showConnStatus("err", String(err));
+    setMsg("Tes koneksi error.");
+  }
+}
+
+async function fetchModels() {
+  saveAiCfg();
+  const baseUrl = $("agentBaseUrl").value.trim();
+  const apiKey = $("agentApiKey").value.trim();
+  if (!baseUrl) return showConnStatus("err", "Isi Base URL terlebih dahulu.");
+  showConnStatus("loading", "Mengambil daftar model...");
   try {
     const models = await invoke("fetch_agent_models", { baseUrl, apiKey });
     if (!models.length) {
-      setMsg("Tidak ada model dikembalikan.");
+      showConnStatus("err", "Server merespons tapi daftar model kosong.");
       return;
     }
     const sel = $("agentModelSelect");
@@ -552,9 +645,16 @@ async function fetchModels() {
       sel.appendChild(opt);
     }
     sel.classList.remove("hidden");
-    $("agentModel").value = models[0];
+    if (!$("agentModel").value.trim() || !models.includes($("agentModel").value.trim())) {
+      $("agentModel").value = models[0];
+    } else {
+      sel.value = $("agentModel").value.trim();
+    }
+    saveAiCfg();
+    showConnStatus("ok", `${models.length} model berhasil diambil dari server.`);
     setMsg(`${models.length} model ditemukan!`);
   } catch (err) {
+    showConnStatus("err", String(err));
     setMsg(String(err));
   }
 }
@@ -643,10 +743,7 @@ function addMsg(cls, text) {
 async function sendAgent() {
   const prompt = $("agentPrompt").value.trim();
   if (!prompt) return;
-  const active = state.agents.find((x) => x.id === $("agentSelect").value);
-  if (active && $("agentApiKey").value.trim()) {
-    localStorage.setItem(`kodexlr_key_${active.id}`, $("agentApiKey").value.trim());
-  }
+  saveAiCfg();
   const emptyEl = $("chatBox").querySelector(".agent-empty");
   if (emptyEl) emptyEl.remove();
   $("agentPrompt").value = "";
@@ -657,7 +754,7 @@ async function sendAgent() {
   $("chatBox").appendChild(thinkEl);
   $("chatBox").scrollTop = $("chatBox").scrollHeight;
 
-  let sys = active?.systemPrompt || "Kamu adalah agen coding yang ringkas, akurat, dan berbahasa Indonesia.";
+  let sys = "Kamu adalah agen coding yang ringkas, akurat, dan berbahasa Indonesia. Jika memberi kode, bungkus dengan blok ```bahasa.";
   if (state.agentsMd.trim()) {
     sys += `\n\nAturan project dari AGENTS.md:\n${state.agentsMd}`;
   }
@@ -746,6 +843,7 @@ function renderModal(q) {
 }
 
 async function openQuickOpen() {
+  if (!state.root) return openFolderPicker();
   const files = await invoke("list_all_files", { root: state.root });
   openModal(
     "Cari & buka file di project...",
@@ -876,31 +974,16 @@ $("btnCommit").onclick = async () => {
     setMsg(`Commit gagal: ${err}`);
   }
 };
-$("btnSaveManifest").onclick = async () => {
-  const manifest = {
-    id: $("mId").value.trim(),
-    name: $("mName").value.trim(),
-    baseUrl: $("mUrl").value.trim(),
-    model: $("mModel").value.trim(),
-    requiresApiKey: true,
-    systemPrompt: $("mSys").value.trim(),
-  };
-  if (!manifest.id || !manifest.baseUrl || !manifest.model) return setMsg("ID, Base URL, dan Model wajib diisi.");
-  await invoke("save_agent_manifest", { root: state.root, manifest });
-  setMsg(`Agen ${manifest.id} tersimpan.`);
-  await loadAgents();
-};
 $("btnRestartPty").onclick = startPty;
-$("agentSelect").onchange = applySelectedAgent;
 $("providerPreset").onchange = (e) => {
   const p = PROVIDERS[e.target.value];
-  if (p) {
+  if (p && e.target.value !== "custom") {
     $("agentBaseUrl").value = p.baseUrl;
-    $("agentModel").value = p.model;
+    if (p.model !== undefined) $("agentModel").value = p.model;
   }
+  saveAiCfg();
 };
 $("btnFetchModels").onclick = fetchModels;
-$("agentModelSelect").onchange = (e) => ($("agentModel").value = e.target.value);
 $("btnSendAgent").onclick = sendAgent;
 $("agentPrompt").onkeydown = (e) => (e.ctrlKey || e.metaKey) && e.key === "Enter" && sendAgent();
 $("btnAcceptDiff").onclick = async () => {
@@ -976,24 +1059,27 @@ document.addEventListener("keydown", (e) => {
 
 async function init() {
   applyPrefs(loadPrefs());
+  renderAgentCatalog();
   renderBuiltinExts();
   renderRecentFolders();
 
+  await listen("pty-output", (e) => term.write(e.payload));
   const root = await invoke("get_initial_root");
   state.root = root.path;
   state.rootName = root.name;
-  $("topProjectName").textContent = root.name;
-  $("stRoot").textContent = `KODEXLR — ${root.name}`;
-  pushRecentFolder(root.path);
-
-  await listen("pty-output", (e) => term.write(e.payload));
-
-  state.agentsMd = await invoke("load_agents_md", { root: state.root });
-  $("agentsMdBadge").textContent = state.agentsMd ? "AGENTS.md" : "";
-
+  if (root.path) {
+    $("topProjectName").textContent = root.name;
+    $("stRoot").textContent = `KODEXLR — ${root.name}`;
+    pushRecentFolder(root.path);
+    state.agentsMd = await invoke("load_agents_md", { root: state.root });
+    $("agentsMdBadge").textContent = state.agentsMd ? "AGENTS.md" : "";
+    await refreshGit();
+  } else {
+    $("topProjectName").textContent = "KODEXLR";
+    $("stRoot").textContent = "KODEXLR";
+  }
   await loadTree();
   await loadAgents();
-  await refreshGit();
   renderAgentEmpty();
   updateModelBar();
   setMsg("Siap");
@@ -1008,15 +1094,17 @@ $("btnClearChat").onclick = () => {
 };
 $("btnAutoLocal").onclick = async () => {
   const locals = [
-    { name: "Ollama Lokal", url: "http://localhost:11434/v1" },
-    { name: "LM Studio Lokal", url: "http://localhost:1234/v1" },
+    { name: "FreeLLMAPI Lokal", preset: "freellmapi", url: "http://127.0.0.1:31415/v1" },
+    { name: "Ollama Lokal", preset: "ollama", url: "http://localhost:11434/v1" },
+    { name: "LM Studio Lokal", preset: "lmstudio", url: "http://localhost:1234/v1" },
   ];
   for (const loc of locals) {
     try {
-      const models = await invoke("fetch_agent_models", { baseUrl: loc.url, apiKey: "" });
+      const models = await invoke("fetch_agent_models", { baseUrl: loc.url, apiKey: $("agentApiKey").value.trim() });
       if (models.length) {
         $("agentBaseUrl").value = loc.url;
-        $("agentApiKey").value = "";
+        $("providerPreset").value = loc.preset;
+        saveAiCfg();
         const sel = $("agentModelSelect");
         sel.innerHTML = "";
         for (const m of models) {
@@ -1027,12 +1115,14 @@ $("btnAutoLocal").onclick = async () => {
         }
         sel.classList.remove("hidden");
         $("agentModel").value = models[0];
+        showConnStatus("ok", `${loc.name} terdeteksi (${models.length} model).`);
         setMsg(`${loc.name} terdeteksi (${models.length} model).`);
         return;
       }
     } catch {}
   }
-  setMsg("Tidak menemukan Ollama/LM Studio aktif di perangkat ini.");
+  showConnStatus("err", "Tidak menemukan FreeLLMAPI (:31415), Ollama (:11434), atau LM Studio (:1234) aktif.");
+  setMsg("Server AI lokal tidak terdeteksi.");
 };
 document.querySelectorAll(".chip[data-prompt]").forEach((chip) => {
   chip.onclick = () => {
@@ -1056,5 +1146,95 @@ $("btnStageAll").onclick = async () => {
     setMsg(`Gagal stage all: ${err}`);
   }
 };
+
+
+$("btnTestConn").onclick = testConnection;
+$("btnToggleKey").onclick = () => {
+  const inp = $("agentApiKey");
+  inp.type = inp.type === "password" ? "text" : "password";
+};
+$("agentApiKey").oninput = saveAiCfg;
+$("agentModelSelect").onchange = (e) => {
+  $("agentModel").value = e.target.value;
+  saveAiCfg();
+};
+
+
+// UI Scale (Zoom)
+$("setUiScale").oninput = (e) => {
+  savePrefs({ uiScale: Number(e.target.value) });
+  setTimeout(() => fitAddon.fit(), 30);
+};
+
+// Interactive Drag-to-Resize Splitters (double-click to reset)
+function wireColSplitter(el, side) {
+  el.addEventListener("dblclick", () => {
+    const def = side === "left" ? 230 : 300;
+    savePrefs(side === "left" ? { sideW: def } : { agentW: def });
+    setTimeout(() => fitAddon.fit(), 30);
+  });
+  el.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const isRightLayout = $("workspace").classList.contains("side-right");
+    const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(side === "left" ? "--side-w" : "--agent-w")) || (side === "left" ? 230 : 300);
+    el.classList.add("dragging");
+    document.body.classList.add("resizing-col");
+    const onMove = (ev) => {
+      let dx = ev.clientX - startX;
+      if (isRightLayout) dx = -dx;
+      const next = side === "left" ? cur + dx : cur - dx;
+      const clamped = Math.max(150, Math.min(540, Math.round(next)));
+      document.documentElement.style.setProperty(side === "left" ? "--side-w" : "--agent-w", `${clamped}px`);
+    };
+    const onUp = () => {
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+      el.classList.remove("dragging");
+      document.body.classList.remove("resizing-col");
+      const finalVal = parseInt(getComputedStyle(document.documentElement).getPropertyValue(side === "left" ? "--side-w" : "--agent-w"), 10);
+      savePrefs(side === "left" ? { sideW: finalVal } : { agentW: finalVal });
+      fitAddon.fit();
+      invoke("pty_resize", { rows: term.rows, cols: term.cols }).catch(() => {});
+    };
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
+  });
+}
+
+function wireRowSplitter(el) {
+  el.addEventListener("dblclick", () => {
+    savePrefs({ termH: 210 });
+    setTimeout(() => fitAddon.fit(), 30);
+  });
+  el.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const cur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--term-h")) || 210;
+    el.classList.add("dragging");
+    document.body.classList.add("resizing-row");
+    const onMove = (ev) => {
+      const next = cur - (ev.clientY - startY);
+      const clamped = Math.max(100, Math.min(520, Math.round(next)));
+      document.documentElement.style.setProperty("--term-h", `${clamped}px`);
+    };
+    const onUp = () => {
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+      el.classList.remove("dragging");
+      document.body.classList.remove("resizing-row");
+      const finalVal = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--term-h"), 10);
+      savePrefs({ termH: finalVal });
+      fitAddon.fit();
+      invoke("pty_resize", { rows: term.rows, cols: term.cols }).catch(() => {});
+    };
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
+  });
+}
+
+wireColSplitter($("splitSide"), "left");
+wireColSplitter($("splitAgent"), "right");
+wireRowSplitter($("splitTerm"));
 
 init();

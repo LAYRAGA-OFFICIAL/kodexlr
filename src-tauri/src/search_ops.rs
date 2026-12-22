@@ -14,7 +14,7 @@ pub struct SearchHit {
 #[tauri::command]
 pub fn search_text(root: String, query: String, case_sensitive: bool) -> Result<Vec<SearchHit>, String> {
     let trimmed = query.trim();
-    if trimmed.is_empty() {
+    if trimmed.is_empty() || root.trim().is_empty() {
         return Ok(Vec::new());
     }
     let needle = if case_sensitive {

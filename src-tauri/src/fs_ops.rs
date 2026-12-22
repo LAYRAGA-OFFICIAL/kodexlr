@@ -58,13 +58,23 @@ pub fn get_initial_root() -> Result<RootInfo, String> {
     let arg_path = std::env::args().nth(1);
     let root = match arg_path {
         Some(p) if Path::new(&p).is_dir() => PathBuf::from(p),
-        _ => std::env::current_dir().map_err(|e| e.to_string())?,
+        _ => {
+            let cur = std::env::current_dir().map_err(|e| e.to_string())?;
+            let lower = cur.to_string_lossy().to_lowercase();
+            if lower.ends_with(r"\windows\system32") || lower.ends_with("/windows/system32") {
+                return Ok(RootInfo {
+                    name: String::new(),
+                    path: String::new(),
+                });
+            }
+            cur
+        }
     };
     let canonical = root.canonicalize().unwrap_or(root);
     let name = canonical
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| canonical.to_string_lossy().to_string());
+        .unwrap_or_else(|| clean_path_str(&canonical));
     Ok(RootInfo {
         name,
         path: clean_path_str(&canonical),

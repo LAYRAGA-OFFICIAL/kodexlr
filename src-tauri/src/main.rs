@@ -39,6 +39,7 @@ fn main() {
             agents::save_agent_manifest,
             agents::delete_agent_manifest,
             agents::fetch_agent_models,
+            agents::test_agent_connection,
             agents::search_openvsx,
             agents::ask_agent,
             os_integration::check_windows_integration,
