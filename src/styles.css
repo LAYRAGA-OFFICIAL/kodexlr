@@ -135,14 +135,14 @@ kbd {
 /* Main Workspace — minmax(0, 1fr) prevents right-edge clipping! */
 .workspace {
   display: grid;
-  grid-template-columns: 44px 235px minmax(0, 1fr) 295px;
+  grid-template-columns: 44px minmax(175px, 230px) minmax(0, 1fr) minmax(255px, 310px);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
-.workspace.no-side { grid-template-columns: 44px 0px minmax(0, 1fr) 295px; }
+.workspace.no-side { grid-template-columns: 44px 0px minmax(0, 1fr) minmax(255px, 310px); }
 .workspace.no-side .sidebar { display: none; }
-.workspace.no-agent { grid-template-columns: 44px 235px minmax(0, 1fr) 0px; }
+.workspace.no-agent { grid-template-columns: 44px minmax(175px, 230px) minmax(0, 1fr) 0px; }
 .workspace.no-agent .agent-panel { display: none; }
 .workspace.no-side.no-agent { grid-template-columns: 44px 0px minmax(0, 1fr) 0px; }
 .workspace.side-right { direction: rtl; }
@@ -493,3 +493,95 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .modal-item:hover { background: var(--accent); color: #fff; }
 
 input[type="range"] { padding: 0; height: 22px; accent-color: var(--accent); background: transparent; border: none; cursor: pointer; }
+
+/* Polished AI Agent & Source Control & Autocomplete */
+.agent-panel { padding-right: 0; }
+.panel-hdr { padding: 6px 10px; }
+.active-model-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.04);
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  padding: 6px 10px;
+  font-size: 11px;
+  cursor: pointer;
+  text-align: left;
+  flex-shrink: 0;
+  min-width: 0;
+}
+.active-model-bar:hover { background: rgba(255, 255, 255, 0.08); }
+.active-model-bar #activeModelLabel { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.model-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex-shrink: 0; box-shadow: 0 0 6px rgba(137, 209, 133, 0.7); }
+
+.agent-empty {
+  margin: auto 0;
+  padding: 16px 10px;
+  text-align: center;
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+}
+.agent-empty-title { font-size: 13px; font-weight: 600; color: var(--text); }
+.agent-empty-desc { font-size: 11px; line-height: 1.45; }
+.agent-starters { display: grid; gap: 5px; margin-top: 6px; }
+.starter-btn {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 6px 9px;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.starter-btn:hover { background: rgba(0, 122, 204, 0.2); border-color: var(--accent); color: #fff; }
+
+.msg.thinking {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px dashed var(--border);
+  color: var(--muted);
+  font-style: italic;
+  font-size: 11px;
+}
+
+.chat-input { padding: 8px 10px; }
+.chat-input textarea {
+  border-radius: 7px;
+  padding: 7px 9px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.st-btn {
+  background: transparent;
+  border: none;
+  color: #fff;
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.st-btn:hover { background: rgba(255, 255, 255, 0.16); }
+
+/* Sleek VS Code-style Autocomplete Popup */
+.cm-tooltip.cm-tooltip-autocomplete {
+  background: #252526 !important;
+  border: 1px solid #45454a !important;
+  border-radius: 6px !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55) !important;
+  font-family: "Cascadia Code", Consolas, monospace !important;
+  font-size: 12px !important;
+  overflow: hidden !important;
+}
+.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: var(--accent) !important;
+  color: #fff !important;
+}
+.cm-completionDetail {
+  color: #9aa0a6 !important;
+  font-style: normal !important;
+  font-size: 11px !important;
+  margin-left: 10px !important;
+}

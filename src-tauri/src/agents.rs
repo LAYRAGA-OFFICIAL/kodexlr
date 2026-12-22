@@ -73,6 +73,16 @@ pub fn save_agent_manifest(root: String, manifest: AgentManifest) -> Result<(), 
     fs::write(path, json).map_err(|e| e.to_string())
 }
 
+fn normalize_base_url(raw: &str) -> String {
+    let mut s = raw.trim().trim_end_matches('/').to_string();
+    for suffix in ["/chat/completions", "/models"] {
+        if let Some(stripped) = s.strip_suffix(suffix) {
+            s = stripped.trim_end_matches('/').to_string();
+        }
+    }
+    s
+}
+
 #[tauri::command]
 pub async fn ask_agent(
     base_url: String,
@@ -80,8 +90,8 @@ pub async fn ask_agent(
     model: String,
     messages: Vec<ChatMessage>,
 ) -> Result<String, String> {
-    let endpoint = format!("{}/chat/completions", base_url.trim_end_matches('/'));
-    let client = reqwest::Client::new();
+    let endpoint = format!("{}/chat/completions", normalize_base_url(&base_url));
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(90)).build().map_err(|e| e.to_string())?;
     let mut req = client.post(&endpoint).json(&serde_json::json!({
         "model": model,
         "messages": messages,
@@ -136,8 +146,8 @@ pub fn delete_agent_manifest(root: String, id: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn fetch_agent_models(base_url: String, api_key: String) -> Result<Vec<String>, String> {
-    let endpoint = format!("{}/models", base_url.trim_end_matches('/'));
-    let client = reqwest::Client::new();
+    let endpoint = format!("{}/models", normalize_base_url(&base_url));
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(8)).build().map_err(|e| e.to_string())?;
     let mut req = client.get(&endpoint);
     if !api_key.trim().is_empty() {
         req = req.bearer_auth(api_key.trim());

@@ -26,6 +26,7 @@
           <div class="dropdown hidden" id="menu-edit">
             <button data-cmd="formatJson">Format JSON Aktif</button>
             <button data-cmd="openSearch">Find in Files <kbd>Ctrl+Shift+F</kbd></button>
+            <button data-cmd="toggleWrap">Toggle Word Wrap <kbd>Alt+Z</kbd></button>
           </div>
         </div>
         <div class="menu-item">
@@ -100,7 +101,7 @@
 
         <div class="side-pane hidden" id="paneSearch">
           <div class="form-box">
-            <input id="searchInput" placeholder="Cari teks di project (Enter)..." />
+            <input id="searchInput" autocomplete="off" placeholder="Cari teks di project (Enter)..." />
             <label class="inline"><input type="checkbox" id="searchCase" /> Peka huruf besar/kecil</label>
           </div>
           <div id="searchResults"></div>
@@ -108,8 +109,14 @@
 
         <div class="side-pane hidden" id="paneGit">
           <div class="form-box">
-            <div class="muted" id="gitBranchLabel">Branch: -</div>
-            <input id="commitMsg" placeholder="Pesan commit..." />
+            <div class="row">
+              <span class="badge" id="gitBranchLabel">Branch: -</span>
+              <span class="hdr-actions">
+                <button class="sm" id="btnGitRefresh" title="Refresh Git">↻</button>
+                <button class="sm" id="btnStageAll" title="Stage semua perubahan">+All</button>
+              </span>
+            </div>
+            <input id="commitMsg" autocomplete="off" placeholder="Tulis pesan commit..." />
             <button class="sm primary" id="btnCommit">Commit Staged</button>
           </div>
           <div id="gitFiles"></div>
@@ -117,7 +124,7 @@
 
         <div class="side-pane hidden" id="paneExt">
           <div class="form-box">
-            <input id="extSearchInput" placeholder="Cari di Open VSX Marketplace..." />
+            <input id="extSearchInput" autocomplete="off" placeholder="Cari di Open VSX Marketplace..." />
             <button class="sm primary" id="btnExtSearch">Cari Extension</button>
           </div>
           <div class="section-label">BUILT-IN &amp; RINGAN</div>
@@ -237,7 +244,13 @@
           </span>
         </div>
 
-        <div class="form-box" id="agentConfigBox">
+        <button class="active-model-bar" id="activeModelBar" title="Klik untuk ubah provider / API Key / model">
+          <span class="model-dot"></span>
+          <span id="activeModelLabel">Pilih Model AI</span>
+          <span class="muted">▾</span>
+        </button>
+
+        <div class="form-box hidden" id="agentConfigBox">
           <select id="agentSelect"></select>
           <select id="providerPreset">
             <option value="">— Preset Provider Cepat —</option>
@@ -249,14 +262,14 @@
             <option value="ollama">Ollama (Lokal)</option>
             <option value="lmstudio">LM Studio (Lokal)</option>
           </select>
-          <input id="agentBaseUrl" placeholder="Base URL (contoh: https://api.groq.com/openai/v1)" />
-          <input id="agentApiKey" type="password" placeholder="API Key (kosong untuk lokal)" />
+          <input id="agentBaseUrl" autocomplete="off" placeholder="Base URL (contoh: https://api.groq.com/openai/v1)" />
+          <input id="agentApiKey" autocomplete="off" type="password" placeholder="API Key (kosong untuk lokal)" />
           <div class="row">
             <button class="sm primary" id="btnFetchModels" style="flex:1;">Ambil Model Otomatis</button>
             <button class="sm" id="btnAutoLocal" title="Cek Ollama/LM Studio lokal">Lokal</button>
           </div>
           <select id="agentModelSelect" class="hidden"></select>
-          <input id="agentModel" placeholder="Nama model" />
+          <input id="agentModel" autocomplete="off" placeholder="Nama model" />
         </div>
 
         <div class="quick-chips">
@@ -285,6 +298,7 @@
         <span id="stMsg">Siap</span>
       </div>
       <div class="status-group">
+        <button class="st-btn" id="stWrap" title="Toggle Word Wrap (Alt+Z)">Wrap: ON</button>
         <span id="stLang">Plain Text</span>
         <span id="stPos">Baris 1, Kolom 1</span>
       </div>
@@ -293,7 +307,7 @@
 
   <div class="modal-bg hidden" id="modalBg">
     <div class="modal">
-      <input id="modalInput" placeholder="Ketik perintah atau nama file..." />
+      <input id="modalInput" autocomplete="off" placeholder="Ketik perintah atau nama file..." />
       <div id="modalList"></div>
     </div>
   </div>

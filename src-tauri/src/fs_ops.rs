@@ -27,6 +27,15 @@ pub struct EntryItem {
     pub kind: String,
 }
 
+fn clean_path_str(p: &Path) -> String {
+    let s = p.to_string_lossy().to_string();
+    if let Some(stripped) = s.strip_prefix(r"\\?\") {
+        stripped.to_string()
+    } else {
+        s
+    }
+}
+
 pub fn safe_join(root: &str, rel: &str) -> Result<PathBuf, String> {
     let base = Path::new(root)
         .canonicalize()
@@ -58,7 +67,7 @@ pub fn get_initial_root() -> Result<RootInfo, String> {
         .unwrap_or_else(|| canonical.to_string_lossy().to_string());
     Ok(RootInfo {
         name,
-        path: canonical.to_string_lossy().to_string(),
+        path: clean_path_str(&canonical),
     })
 }
 
@@ -183,7 +192,7 @@ pub fn inspect_folder(path: String) -> Result<RootInfo, String> {
         .unwrap_or_else(|| canonical.to_string_lossy().to_string());
     Ok(RootInfo {
         name,
-        path: canonical.to_string_lossy().to_string(),
+        path: clean_path_str(&canonical),
     })
 }
 

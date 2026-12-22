@@ -15,9 +15,14 @@ pub struct GitInfo {
 }
 
 fn run_git(root: &str, args: &[&str]) -> Result<(i32, String, String), String> {
-    let out = Command::new("git")
-        .args(args)
-        .current_dir(root)
+    let mut cmd = Command::new("git");
+    cmd.args(args).current_dir(root);
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    let out = cmd
         .output()
         .map_err(|e| format!("Git tidak ditemukan atau gagal dijalankan: {}", e))?;
     Ok((
@@ -96,4 +101,13 @@ pub fn git_commit(root: String, message: String) -> Result<String, String> {
         return Err(format!("{}{}", out, err));
     }
     Ok(out)
+}
+
+#[tauri::command]
+pub fn git_stage_all(root: String) -> Result<(), String> {
+    let (code, _, err) = run_git(&root, &["add", "-A"])?;
+    if code != 0 {
+        return Err(err);
+    }
+    Ok(())
 }

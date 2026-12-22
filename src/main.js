@@ -492,12 +492,44 @@ async function loadAgents() {
   applySelectedAgent();
 }
 
+function updateModelBar() {
+  const model = $("agentModel").value.trim() || "Pilih Model";
+  const url = $("agentBaseUrl").value.trim();
+  let host = "Custom";
+  try { host = new URL(url).hostname.replace("api.", "").replace("generativelanguage.", ""); } catch {}
+  $("activeModelLabel").textContent = `${model} • ${host}`;
+}
+
+function renderAgentEmpty() {
+  const box = $("chatBox");
+  if (state.chat.length || box.children.length) return;
+  box.innerHTML = `
+    <div class="agent-empty">
+      <div class="agent-empty-title">AI Coding Agent siap membantu</div>
+      <div class="agent-empty-desc">Klik bar model di atas untuk ganti provider (Groq, OpenRouter, Gemini, DeepSeek, Ollama/LM Studio lokal).</div>
+      <div class="agent-starters">
+        <button class="starter-btn" data-starter="Jelaskan fungsi dan alur kode di file ini secara singkat.">Jelaskan file yang sedang dibuka</button>
+        <button class="starter-btn" data-starter="Periksa bug atau error pada kode ini lalu berikan versi perbaikannya.">Cari &amp; perbaiki bug</button>
+        <button class="starter-btn" data-starter="Buatkan halaman HTML5 modern lengkap dengan CSS responsif.">Buat template HTML5 modern</button>
+        <button class="starter-btn" data-starter="Optimalkan kode ini agar lebih ringan, bersih, dan mudah dirawat.">Optimalkan &amp; refactor kode</button>
+      </div>
+    </div>
+  `;
+  box.querySelectorAll("[data-starter]").forEach((btn) => {
+    btn.onclick = () => {
+      $("agentPrompt").value = btn.dataset.starter;
+      $("agentPrompt").focus();
+    };
+  });
+}
+
 function applySelectedAgent() {
   const a = state.agents.find((x) => x.id === $("agentSelect").value) || state.agents[0];
   if (!a) return;
   $("agentBaseUrl").value = a.baseUrl;
   $("agentModel").value = a.model;
   $("agentApiKey").value = localStorage.getItem(`kodexlr_key_${a.id}`) || "";
+  updateModelBar();
 }
 
 async function fetchModels() {
@@ -583,7 +615,15 @@ function addMsg(cls, text) {
         openDiffReview(state.activePath, code);
       };
 
-      btns.append(copyBtn, applyBtn);
+      const insertBtn = document.createElement("button");
+      insertBtn.className = "sm";
+      insertBtn.textContent = "+ Sisipkan";
+      insertBtn.onclick = () => {
+        if (!state.activePath) return setMsg("Buka file dulu sebelum menyisipkan kode.");
+        editor.insertAtCursor(code);
+        setMsg("Kode disisipkan di posisi kursor.");
+      };
+      btns.append(copyBtn, insertBtn, applyBtn);
       hdr.append(label, btns);
       const pre = document.createElement("pre");
       pre.textContent = code;
@@ -607,8 +647,15 @@ async function sendAgent() {
   if (active && $("agentApiKey").value.trim()) {
     localStorage.setItem(`kodexlr_key_${active.id}`, $("agentApiKey").value.trim());
   }
+  const emptyEl = $("chatBox").querySelector(".agent-empty");
+  if (emptyEl) emptyEl.remove();
   $("agentPrompt").value = "";
   addMsg("user", prompt);
+  const thinkEl = document.createElement("div");
+  thinkEl.className = "msg thinking";
+  thinkEl.textContent = "AI sedang berpikir...";
+  $("chatBox").appendChild(thinkEl);
+  $("chatBox").scrollTop = $("chatBox").scrollHeight;
 
   let sys = active?.systemPrompt || "Kamu adalah agen coding yang ringkas, akurat, dan berbahasa Indonesia.";
   if (state.agentsMd.trim()) {
@@ -629,9 +676,11 @@ async function sendAgent() {
       messages: [{ role: "system", content: sys }, ...state.chat.slice(-8)],
     });
     state.chat.push({ role: "assistant", content: reply });
+    thinkEl.remove();
     addMsg("agent", reply);
     setMsg("Siap");
   } catch (err) {
+    thinkEl.remove();
     addMsg("err", String(err));
     setMsg("Gagal menghubungi agen");
   }
@@ -721,6 +770,11 @@ const ACTION_MAP = {
   openFolder: openFolderPicker,
   saveFile: saveActiveFile,
   closeTab: () => state.activePath && closeTab(state.activePath),
+  toggleWrap: () => {
+    const on = editor.toggleWrap();
+    $("stWrap").textContent = `Wrap: ${on ? "ON" : "OFF"}`;
+    setMsg(`Word Wrap: ${on ? "Aktif" : "Mati"}`);
+  },
   formatJson: async () => {
     if (!state.activePath) return setMsg("Tidak ada file aktif.");
     try {
@@ -909,6 +963,9 @@ document.addEventListener("keydown", (e) => {
   } else if (mod && e.key.toLowerCase() === "w") {
     e.preventDefault();
     ACTION_MAP.closeTab();
+  } else if (e.altKey && e.key.toLowerCase() === "z") {
+    e.preventDefault();
+    ACTION_MAP.toggleWrap();
   } else if (mod && e.key.toLowerCase() === "j") {
     e.preventDefault();
     toggleTerminal();
@@ -937,6 +994,8 @@ async function init() {
   await loadTree();
   await loadAgents();
   await refreshGit();
+  renderAgentEmpty();
+  updateModelBar();
   setMsg("Siap");
 }
 
@@ -944,6 +1003,7 @@ $("btnToggleAgentCfg").onclick = () => $("agentConfigBox").classList.toggle("hid
 $("btnClearChat").onclick = () => {
   state.chat = [];
   $("chatBox").innerHTML = "";
+  renderAgentEmpty();
   setMsg("Riwayat chat agen dibersihkan.");
 };
 $("btnAutoLocal").onclick = async () => {
@@ -980,5 +1040,21 @@ document.querySelectorAll(".chip[data-prompt]").forEach((chip) => {
     $("agentPrompt").focus();
   };
 });
+
+
+$("activeModelBar").onclick = () => $("agentConfigBox").classList.toggle("hidden");
+$("agentModel").oninput = updateModelBar;
+$("agentBaseUrl").oninput = updateModelBar;
+$("stWrap").onclick = ACTION_MAP.toggleWrap;
+$("btnGitRefresh").onclick = refreshGit;
+$("btnStageAll").onclick = async () => {
+  try {
+    await invoke("git_stage_all", { root: state.root });
+    setMsg("Semua perubahan berhasil di-stage.");
+    refreshGit();
+  } catch (err) {
+    setMsg(`Gagal stage all: ${err}`);
+  }
+};
 
 init();

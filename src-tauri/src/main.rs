@@ -27,6 +27,7 @@ fn main() {
             git_ops::git_info,
             git_ops::git_diff,
             git_ops::git_stage,
+            git_ops::git_stage_all,
             git_ops::git_unstage,
             git_ops::git_commit,
             pty_ops::pty_start,
