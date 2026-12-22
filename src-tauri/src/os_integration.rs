@@ -48,7 +48,7 @@ pub fn register_windows_integration() -> Result<String, String> {
     if !exe_dir.is_empty() {
         let ps = format!(
             "$p = [Environment]::GetEnvironmentVariable('Path','User'); if (-not $p) {{ $p = '' }}; if (($p -split ';') -notcontains '{d}') {{ [Environment]::SetEnvironmentVariable('Path', ($p.TrimEnd(';') + ';{d}').TrimStart(';'), 'User') }}",
-            d = exe_dir.replace(''', "''")
+            d = exe_dir.replace('\'', "''")
         );
         let _ = Command::new("powershell")
             .args(["-NoProfile", "-Command", &ps])
