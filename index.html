@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KODEXLR</title>
+</head>
+<body>
+  <div class="app">
+    <div class="workspace" id="workspace">
+      <nav class="activity">
+        <img src="/src/assets/logo.png" alt="KODEXLR" class="brand-logo" title="KODEXLR" />
+        <button class="act-btn active" data-side="files" title="Explorer">📁</button>
+        <button class="act-btn" data-side="search" title="Cari Global">🔍</button>
+        <button class="act-btn" data-side="git" title="Source Control">🌿</button>
+        <button class="act-btn" data-side="agents" title="Kelola Agen">🧩</button>
+        <div class="act-spacer"></div>
+        <button class="act-btn" id="btnToggleTerm" title="Toggle Terminal (Ctrl+J)">⌨️</button>
+        <button class="act-btn active" id="btnToggleAgent" title="Toggle Agent Panel">🤖</button>
+      </nav>
+
+      <aside class="sidebar">
+        <div class="panel-hdr">
+          <span id="sideTitle">EXPLORER</span>
+          <span id="sideActions">
+            <button class="sm" id="btnNewFile" title="File baru">+F</button>
+            <button class="sm" id="btnNewDir" title="Folder baru">+D</button>
+            <button class="sm" id="btnRefresh" title="Muat ulang">↻</button>
+          </span>
+        </div>
+
+        <div class="side-pane" id="paneFiles"></div>
+
+        <div class="side-pane hidden" id="paneSearch">
+          <div class="form-box">
+            <input id="searchInput" placeholder="Cari teks (Enter)..." />
+            <label class="inline"><input type="checkbox" id="searchCase" /> Peka huruf besar/kecil</label>
+          </div>
+          <div id="searchResults"></div>
+        </div>
+
+        <div class="side-pane hidden" id="paneGit">
+          <div class="form-box">
+            <div class="muted" id="gitBranchLabel">Branch: -</div>
+            <input id="commitMsg" placeholder="Pesan commit..." />
+            <button class="sm primary" id="btnCommit">Commit Staged</button>
+          </div>
+          <div id="gitFiles"></div>
+        </div>
+
+        <div class="side-pane hidden" id="paneAgents">
+          <div class="form-box">
+            <div class="muted">Tambah Manifest Agen (.kodexlr/agents/)</div>
+            <input id="mId" placeholder="ID (contoh: groq-llama)" />
+            <input id="mName" placeholder="Nama tampilan" />
+            <input id="mUrl" placeholder="Base URL (contoh: https://api.groq.com/openai/v1)" />
+            <input id="mModel" placeholder="Model" />
+            <textarea id="mSys" placeholder="System prompt singkat..."></textarea>
+            <button class="sm primary" id="btnSaveManifest">Simpan Agen</button>
+          </div>
+          <div id="installedAgents"></div>
+        </div>
+      </aside>
+
+      <main class="center no-term" id="center">
+        <div class="tabs" id="tabs"></div>
+
+        <div class="editor-area">
+          <div id="editorHost" class="cm-host"></div>
+          <div id="diffOverlay" class="diff-overlay hidden">
+            <div class="diff-bar">
+              <span id="diffTitle">Review Perubahan</span>
+              <div class="row">
+                <button class="sm primary" id="btnAcceptDiff">Accept &amp; Terapkan</button>
+                <button class="sm" id="btnRejectDiff">Reject</button>
+              </div>
+            </div>
+            <div id="diffHost" class="cm-host"></div>
+          </div>
+        </div>
+
+        <section class="terminal-panel">
+          <div class="panel-hdr">
+            <span>TERMINAL (PTY)</span>
+            <button class="sm" id="btnRestartPty">Restart Shell</button>
+          </div>
+          <div id="termHost"></div>
+        </section>
+      </main>
+
+      <aside class="agent-panel">
+        <div class="panel-hdr">
+          <span>AI AGENT</span>
+          <span class="badge" id="agentsMdBadge"></span>
+        </div>
+        <div class="form-box">
+          <select id="agentSelect"></select>
+          <input id="agentBaseUrl" placeholder="Base URL" />
+          <input id="agentModel" placeholder="Model" />
+          <input id="agentApiKey" type="password" placeholder="API Key (kosong untuk lokal)" />
+        </div>
+        <div class="chat-box" id="chatBox"></div>
+        <div class="chat-input">
+          <textarea id="agentPrompt" placeholder="Minta agen bantu coding (Ctrl+Enter kirim)..."></textarea>
+          <div class="row">
+            <label class="inline"><input type="checkbox" id="includeActive" checked /> Sertakan file aktif</label>
+            <button class="sm primary" id="btnSendAgent">Kirim</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="statusbar">
+      <div class="row" style="gap:14px;">
+        <span id="stRoot">KODEXLR</span>
+        <span id="stBranch"></span>
+        <span id="stMsg">Siap</span>
+      </div>
+      <div class="row" style="gap:14px;">
+        <span id="stLang">Plain Text</span>
+        <span id="stPos">Baris 1, Kolom 1</span>
+      </div>
+    </footer>
+  </div>
+
+  <div class="modal-bg hidden" id="modalBg">
+    <div class="modal">
+      <input id="modalInput" placeholder="Ketik perintah atau nama file..." />
+      <div id="modalList"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

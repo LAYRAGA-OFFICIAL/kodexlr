@@ -1,0 +1,8 @@
+{
+  "id": "groq-llama-3.3",
+  "name": "Llama 3.3 70B (Groq Cloud - Ringan)",
+  "baseUrl": "https://api.groq.com/openai/v1",
+  "model": "llama-3.3-70b-versatile",
+  "requiresApiKey": true,
+  "systemPrompt": "Kamu adalah agen coding yang ringkas, akurat, dan berbahasa Indonesia. Jika memberikan perubahan kode lengkap untuk file aktif, bungkus dalam satu blok kode markdown."
+}

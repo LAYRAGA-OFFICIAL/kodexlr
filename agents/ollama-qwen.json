@@ -1,0 +1,8 @@
+{
+  "id": "ollama-qwen-coder",
+  "name": "Qwen 2.5 Coder (Ollama Lokal)",
+  "baseUrl": "http://localhost:11434/v1",
+  "model": "qwen2.5-coder:7b",
+  "requiresApiKey": false,
+  "systemPrompt": "Kamu adalah agen coding yang ringkas, akurat, dan berbahasa Indonesia. Jika memberikan perubahan kode lengkap untuk file aktif, bungkus dalam satu blok kode markdown."
+}

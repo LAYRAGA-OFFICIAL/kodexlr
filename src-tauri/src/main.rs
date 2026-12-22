@@ -1,0 +1,40 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod agents;
+mod fs_ops;
+mod git_ops;
+mod pty_ops;
+mod search_ops;
+
+use pty_ops::PtyState;
+
+fn main() {
+    tauri::Builder::default()
+        .manage(PtyState::default())
+        .invoke_handler(tauri::generate_handler![
+            fs_ops::get_initial_root,
+            fs_ops::list_dir,
+            fs_ops::list_all_files,
+            fs_ops::read_file,
+            fs_ops::write_file,
+            fs_ops::create_dir,
+            fs_ops::rename_path,
+            fs_ops::delete_path,
+            search_ops::search_text,
+            git_ops::git_info,
+            git_ops::git_diff,
+            git_ops::git_stage,
+            git_ops::git_unstage,
+            git_ops::git_commit,
+            pty_ops::pty_start,
+            pty_ops::pty_write,
+            pty_ops::pty_resize,
+            pty_ops::pty_kill,
+            agents::load_agents_md,
+            agents::list_agents,
+            agents::save_agent_manifest,
+            agents::ask_agent,
+        ])
+        .run(tauri::generate_context!())
+        .expect("Gagal menjalankan KODEXLR");
+}
